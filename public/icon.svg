@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#000000" />
+  <circle cx="256" cy="256" r="176" fill="#0C120E" stroke="#1E2E23" stroke-width="10" />
+  <!-- Base arc in white -->
+  <path d="M168 338C188 314 220 302 256 302C292 302 324 314 344 338C324 368 292 384 256 384C220 384 188 368 168 338Z" fill="#FFFFFF" />
+  <!-- Stem -->
+  <path d="M256 312V198" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" />
+  <!-- Left leaf in deep forest green -->
+  <path d="M254 242C204 242 162 206 164 156C214 156 254 192 254 242Z" fill="#166534" />
+  <!-- Right leaf in botanical forest green -->
+  <path d="M258 220C312 220 356 180 352 128C298 128 258 168 258 220Z" fill="#2E8B47" />
+  <!-- Leaf vein -->
+  <path d="M258 214C286 186 314 164 338 144" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-opacity="0.7" />
+</svg>

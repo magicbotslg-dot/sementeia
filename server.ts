@@ -1,0 +1,1480 @@
+import 'dotenv/config';
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  REFERENCE_SPECIES_PROFILES,
+  type ReferencePlate,
+  type ReferenceSpeciesProfile,
+} from './data/speciesReferenceProfiles.ts';
+import {
+  findDirectReferencePlateMatch,
+  invalidatePlateMatcherCache,
+} from './data/visualPlateMatcher.ts';
+import {
+  analyzeUploadedImageLocally,
+  buildFabaceaeFallbackInfo,
+  buildLocalObservedSeedTable,
+  fetchRefloraFabaceaeTaxon,
+  initJabotFabaceaeSession,
+  queryJabotFabaceae,
+} from './data/fabaceaePortalFallback.ts';
+import {
+  addPlateToDatabaseSpecies,
+  addSpeciesToDatabase,
+  getDatabaseProfiles,
+  getExistingSourceUrlsForSpecies,
+  removePlateFromDatabaseSpecies,
+  removeSpeciesFromDatabase,
+  restoreBuiltInDatabaseDefaults,
+  type AddSpeciesPayload,
+} from './data/databaseRepository.ts';
+import {
+  downloadAndOptimizeTrustedImage,
+  fetchTrustedImagesForMainSpecies,
+} from './data/trustedImageFeeder.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+const REFERENCE_PDF_DIR = path.resolve(__dirname, 'data', 'reference_pdfs');
+if (!fs.existsSync(REFERENCE_PDF_DIR)) {
+  fs.mkdirSync(REFERENCE_PDF_DIR, { recursive: true });
+}
+
+// Iframe/mobile-preview friendly headers and safe API CORS
+app.use((req, res, next) => {
+  res.removeHeader('X-Frame-Options');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  if (req.path.startsWith('/api/')) {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+  }
+  next();
+});
+
+app.get('/healthz', (_req, res) => {
+  res.status(200).json({ status: 'ok', service: 'sementia' });
+});
+
+app.use(express.json({ limit: '20mb' }));
+
+// Serve newly added custom reference plates directly so Banco de Dados uploads appear immediately
+app.use(
+  '/assets/reference/custom',
+  express.static(path.resolve(__dirname, 'public', 'assets', 'reference', 'custom'))
+);
+
+// Short in-memory cooldowns when free-tier 429 quota is reached so Stage 2 live portal search fires immediately
+let primaryModelCooldownUntil = 0;
+let allModelsQuotaCooldownUntil = 0;
+
+interface CatalogSummaryItem {
+  id: string;
+  scientificName: string;
+  popularName: string;
+  family: string;
+  sourceName?: string;
+}
+
+interface IdentifyRequestBody {
+  imageBase64?: string;
+  mimeType?: string;
+  arboretumCatalog?: CatalogSummaryItem[];
+  enabledDatabases?: string[];
+}
+
+function getReferencePdfFiles(): string[] {
+  if (!fs.existsSync(REFERENCE_PDF_DIR)) {
+    return [];
+  }
+  return fs
+    .readdirSync(REFERENCE_PDF_DIR)
+    .filter((name) => name.toLowerCase().endsWith('.pdf'))
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function hasExtractedPlatesOnDisk(profile: ReferenceSpeciesProfile): boolean {
+  return profile.plates.some((plate) => {
+    const publicPath = path.resolve(__dirname, plate.filePath);
+    const distPath = path.resolve(__dirname, 'dist', plate.url.replace(/^\/+/, ''));
+    return fs.existsSync(publicPath) || fs.existsSync(distPath);
+  });
+}
+
+function getActiveReferenceProfiles(pdfFiles: string[]): ReferenceSpeciesProfile[] {
+  const fileSet = new Set(pdfFiles.map((f) => f.toLowerCase()));
+  return getDatabaseProfiles(__dirname).filter((profile) => {
+    const extraPdfs = profile.additionalPdfFiles || [];
+    const hasPdfMatch =
+      fileSet.has(profile.pdfFile.toLowerCase()) ||
+      extraPdfs.some((f) => fileSet.has(f.toLowerCase()));
+    return hasPdfMatch || hasExtractedPlatesOnDisk(profile);
+  });
+}
+
+function getMainBankProfiles(): ReferenceSpeciesProfile[] {
+  return getDatabaseProfiles(__dirname);
+}
+
+function getPartMorphologyText(profile: ReferenceSpeciesProfile, part: string): string {
+  const lower = part.toLowerCase();
+  if (lower.includes('flor')) return profile.flowers;
+  if (lower.includes('casca') || lower.includes('tronco')) return profile.bark;
+  if (lower.includes('ramo') || lower.includes('folha')) return profile.leaves;
+  if (lower.includes('fruto') || lower.includes('vagem')) {
+    return lower.includes('semente')
+      ? `${profile.fruits} Sementes associadas: ${profile.seeds}`
+      : profile.fruits;
+  }
+  return profile.seeds;
+}
+
+function buildDirectPlateEvidence(
+  profile: ReferenceSpeciesProfile,
+  plate: ReferencePlate
+): string {
+  const traits = getPartMorphologyText(profile, plate.part);
+  const driedNote = plate.part.toLowerCase().includes('ressecada')
+    ? ' Variação de semente ressecada/escura (marrom-escura/enegrecida) mantendo contorno oval-suborbicular achatado, bordas suaves e pequeno bico de inserção.'
+    : '';
+  const isPauBrasilCatalog =
+    plate.caption.includes('L.4463') || plate.caption.includes('L.4336');
+  const isGlazioviiCatalog =
+    plate.caption.includes('L.4341') || plate.caption.includes('L.4760');
+  const sampleNote = isPauBrasilCatalog
+    ? ' Evidência vinculada ao Catálogo de Imagens — Amostras L.4463 e L.4336 (sementes em papel quadriculado, fundo preto e registros complementares de pau-brasil).'
+    : isGlazioviiCatalog
+      ? ' Evidência vinculada ao Registro Fotográfico de Amostras — Enterolobium glaziovii (Amostras L.4341 e L.4760 em papel quadriculado, fundo preto e registros complementares de fruto/ramo foliar).'
+      : '';
+  const sourcePdf = isPauBrasilCatalog
+    ? 'Catálogo de Imagens — Amostras L.4463 e L.4336'
+    : isGlazioviiCatalog
+      ? 'Registro Fotográfico de Amostras — Enterolobium glaziovii (Amostras L.4341 e L.4760)'
+      : profile.pdfFile;
+  return `Correspondência visual direta confirmada com a referência oficial "${plate.caption}" (${sourcePdf}). Parte(s) analisada(s): ${plate.part}.${driedNote}${sampleNote} Traços morfológicos comparados: ${traits}`;
+}
+
+function buildDirectPlateObservations(
+  profile: ReferenceSpeciesProfile,
+  plate: ReferencePlate
+): string {
+  const isDried = plate.part.toLowerCase().includes('ressecada');
+  const isPauBrasilCatalog =
+    plate.caption.includes('L.4463') || plate.caption.includes('L.4336');
+  const isGlazioviiCatalog =
+    plate.caption.includes('L.4341') || plate.caption.includes('L.4760');
+  const prefix = isDried
+    ? 'Variação ressecada/escurecida de semente confirmada no banco do aplicativo.'
+    : isPauBrasilCatalog
+      ? 'Amostra confirmada diretamente no Catálogo de Imagens — Amostras L.4463 e L.4336 de Paubrasilia echinata.'
+      : isGlazioviiCatalog
+        ? 'Amostra confirmada diretamente no Registro Fotográfico de Amostras — Enterolobium glaziovii (Amostras L.4341 e L.4760).'
+        : 'Correspondência visual direta confirmada no banco de referências do aplicativo.';
+  const extraPdfLabel = profile.additionalPdfFiles?.length
+    ? `, ${profile.additionalPdfFiles.join(', ')}`
+    : '';
+  return `${prefix} Fontes autorizadas (FABACEAE): ${profile.pdfFile}${extraPdfLabel}, Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO), speciesLink (https://specieslink.net/search/) e Reflora (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do).`;
+}
+
+function getGenAIClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'sementia-api' });
+});
+
+app.get('/api/reference-pdfs', (_req, res) => {
+  const files = getReferencePdfFiles();
+  const activeProfiles = getActiveReferenceProfiles(files);
+  const allMainProfiles = getMainBankProfiles();
+  const allFileNames = Array.from(
+    new Set([...files, ...activeProfiles.map((p) => p.pdfFile)])
+  ).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  res.json({
+    count: allFileNames.length,
+    files: allFileNames,
+    species: allMainProfiles.map((p) => ({
+      scientificName: p.scientificName,
+      popularName: p.popularName,
+      family: p.family,
+      pdfFile: p.pdfFile,
+      hasPlatesOnDisk: hasExtractedPlatesOnDisk(p),
+    })),
+  });
+});
+
+// === BANCO DE DADOS CENTRAL (Repositório Completo + Adicionar / Remover) ===
+const BUILT_IN_IDS = new Set(REFERENCE_SPECIES_PROFILES.map((p) => p.id));
+
+app.get('/api/database', (_req, res) => {
+  const profiles = getDatabaseProfiles(__dirname);
+  const removedBuiltInCount = REFERENCE_SPECIES_PROFILES.filter(
+    (p) => !profiles.some((active) => active.id === p.id)
+  ).length;
+
+  res.json({
+    species: profiles.map((p) => ({
+      id: p.id,
+      pdfFile: p.pdfFile,
+      scientificName: p.scientificName,
+      popularName: p.popularName,
+      family: p.family,
+      genus: p.genus,
+      plantType: p.plantType,
+      origin: p.origin,
+      environment: p.environment,
+      reproduction: p.reproduction,
+      height: p.height,
+      leaves: p.leaves,
+      flowers: p.flowers,
+      flowering: p.flowering,
+      fruits: p.fruits,
+      seeds: p.seeds,
+      bark: p.bark,
+      seedTable: p.seedTable,
+      differentialDiagnosis: p.differentialDiagnosis,
+      authorizedSources: p.authorizedSources,
+      plates: p.plates.map((pl) => ({
+        part: pl.part,
+        caption: pl.caption,
+        url: pl.url,
+        sendToVision: pl.sendToVision,
+      })),
+      isBuiltIn: BUILT_IN_IDS.has(p.id),
+    })),
+    removedBuiltInCount,
+  });
+});
+
+app.post('/api/database/species', (req, res) => {
+  try {
+    const payload = req.body as AddSpeciesPayload;
+    const result = addSpeciesToDatabase(__dirname, payload);
+    invalidatePlateMatcherCache();
+    res.status(result.mergedIntoExisting ? 200 : 201).json({
+      ok: true,
+      mergedIntoExisting: result.mergedIntoExisting,
+      species: result.species,
+    });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Não foi possível adicionar a espécie.',
+    });
+  }
+});
+
+app.post('/api/database/species/:id/plates', (req, res) => {
+  try {
+    const speciesId = String(req.params.id || '').trim();
+    const { imageBase64, part, caption } = req.body as {
+      imageBase64?: string;
+      part?: string;
+      caption?: string;
+    };
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      res.status(400).json({ error: 'Envie uma imagem válida para adicionar ao Banco de Dados.' });
+      return;
+    }
+    const { plate, duplicate } = addPlateToDatabaseSpecies(__dirname, speciesId, {
+      imageBase64,
+      part,
+      caption,
+    });
+    if (!duplicate) {
+      invalidatePlateMatcherCache();
+    }
+    res.status(duplicate ? 200 : 201).json({ ok: true, plate, duplicate });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Não foi possível adicionar a imagem.',
+    });
+  }
+});
+
+// Fetch ONLY accessible verified botanical IMAGES from trusted scientific sources
+// strictly restricted to the 5 official species in the Banco Principal.
+app.get('/api/database/species/:id/trusted-images', async (req, res) => {
+  try {
+    const speciesId = String(req.params.id || '').trim();
+    const existingUrls = getExistingSourceUrlsForSpecies(__dirname, speciesId);
+    const { species, candidates } = await fetchTrustedImagesForMainSpecies(
+      speciesId,
+      existingUrls
+    );
+    res.json({
+      speciesId: species.id,
+      scientificName: species.scientificName,
+      popularName: species.popularName,
+      images: candidates,
+    });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível buscar imagens confiáveis para esta espécie.',
+    });
+  }
+});
+
+// Import ONLY a verified accessible botanical image (no loose texts) strictly for one of the 5 main species.
+app.post('/api/database/species/:id/import-trusted-image', async (req, res) => {
+  try {
+    const speciesId = String(req.params.id || '').trim();
+    const { imageUrl, part, sourceName } = req.body as {
+      imageUrl?: string;
+      part?: string;
+      sourceName?: string;
+    };
+    if (!imageUrl || typeof imageUrl !== 'string') {
+      res.status(400).json({ error: 'URL da imagem confiável não informada.' });
+      return;
+    }
+
+    const { imageBase64, sha256, normalizedUrl } =
+      await downloadAndOptimizeTrustedImage(imageUrl);
+
+    const safePart = (part || 'Semente / Referência').trim();
+    const safeSource = (sourceName || 'Fonte científica confiável').trim();
+    const { plate, duplicate } = addPlateToDatabaseSpecies(__dirname, speciesId, {
+      imageBase64,
+      part: safePart,
+      caption: `${safePart} (${safeSource})`,
+      sourceUrl: normalizedUrl,
+      contentHash: sha256,
+    });
+
+    if (!duplicate) {
+      invalidatePlateMatcherCache();
+    }
+
+    res.status(duplicate ? 200 : 201).json({ ok: true, plate, duplicate });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível importar a imagem desta fonte confiável.',
+    });
+  }
+});
+
+app.delete('/api/database/species/:id', (req, res) => {
+  const speciesId = String(req.params.id || '').trim();
+  const removed = removeSpeciesFromDatabase(__dirname, speciesId);
+  if (!removed) {
+    res.status(404).json({ error: 'Espécie não encontrada no Banco de Dados.' });
+    return;
+  }
+  invalidatePlateMatcherCache();
+  res.json({ ok: true, removedId: speciesId });
+});
+
+app.delete('/api/database/species/:id/plates', (req, res) => {
+  const speciesId = String(req.params.id || '').trim();
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  if (!url) {
+    res.status(400).json({ error: 'URL da imagem não informada.' });
+    return;
+  }
+  const removed = removePlateFromDatabaseSpecies(__dirname, speciesId, url);
+  if (!removed) {
+    res.status(404).json({ error: 'Imagem não encontrada no Banco de Dados.' });
+    return;
+  }
+  invalidatePlateMatcherCache();
+  res.json({ ok: true, removedUrl: url });
+});
+
+app.post('/api/database/restore-defaults', (_req, res) => {
+  restoreBuiltInDatabaseDefaults(__dirname);
+  invalidatePlateMatcherCache();
+  res.json({ ok: true });
+});
+
+// Live search in official JBRJ / Reflora — Flora e Funga do Brasil strictly restricted to Fabaceae
+app.get('/api/fabaceae-search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q.length < 3) {
+    res.status(400).json({ error: 'Digite ao menos 3 caracteres do nome científico em FABACEAE.' });
+    return;
+  }
+  const record = await fetchRefloraFabaceaeTaxon(q);
+  res.json({
+    query: q,
+    found: Boolean(record),
+    record,
+  });
+});
+
+// Live session initialization for Programa Arboretum / Jabot (arbo.jbrj.gov.br) FABACEAE search
+app.post('/api/jabot-fabaceae/session', async (_req, res) => {
+  try {
+    const session = await initJabotFabaceaeSession();
+    res.json(session);
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Não foi possível conectar ao portal Programa Arboretum / Jabot agora.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+// Live authenticated query on Programa Arboretum / Jabot (Família = FABACEAE + user verification code)
+app.post('/api/jabot-fabaceae/query', async (req, res) => {
+  const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+  const captchaCode = typeof req.body?.captchaCode === 'string' ? req.body.captchaCode.trim() : '';
+  const genus = typeof req.body?.genus === 'string' ? req.body.genus.trim() : '';
+  const species = typeof req.body?.species === 'string' ? req.body.species.trim() : '';
+  const withImageOnly = req.body?.withImageOnly !== false;
+
+  if (!captchaCode) {
+    res.status(400).json({
+      error: 'Digite o código de verificação exatamente como exibido na imagem do portal Jabot.',
+    });
+    return;
+  }
+
+  try {
+    const result = await queryJabotFabaceae({
+      sessionId,
+      captchaCode,
+      genus,
+      species,
+      withImageOnly,
+    });
+
+    // If a specific genus/species or first specimen was returned, also enrich with official Reflora live data
+    const taxonForReflora =
+      genus && species
+        ? `${genus} ${species}`
+        : result.specimens[0]?.scientificName
+            ?.split(/\s+/)
+            .slice(0, 2)
+            .join(' ') || '';
+
+    const refloraRecord = taxonForReflora
+      ? await fetchRefloraFabaceaeTaxon(taxonForReflora)
+      : null;
+
+    res.json({
+      ...result,
+      refloraRecord,
+    });
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Não foi possível consultar o portal Programa Arboretum / Jabot agora.';
+    res.status(502).json({ error: msg });
+  }
+});
+
+app.post('/api/identify', async (req, res) => {
+  try {
+    const body = req.body as IdentifyRequestBody;
+    const { imageBase64, mimeType, arboretumCatalog = [] } = body;
+
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      res.status(400).json({
+        error:
+          'Imagem não enviada. Nenhuma catalogação pode ser realizada sem o envio prévio de uma imagem.',
+      });
+      return;
+    }
+
+    const validMime =
+      typeof mimeType === 'string' && mimeType.startsWith('image/')
+        ? mimeType
+        : 'image/jpeg';
+
+    const cleanBase64 = imageBase64.includes(',')
+      ? imageBase64.split(',')[1]
+      : imageBase64;
+
+    if (cleanBase64.length > 14 * 1024 * 1024) {
+      res.status(413).json({
+        error:
+          'A imagem é muito grande. Tente capturar novamente ou escolher uma foto menor.',
+      });
+      return;
+    }
+
+    const pdfFiles = getReferencePdfFiles();
+    const preloadedProfiles = getActiveReferenceProfiles(pdfFiles);
+
+    if (pdfFiles.length === 0 && preloadedProfiles.length === 0) {
+      res.json({
+        isMatchedSeed: false,
+        isPlantMaterial: false,
+        verificationResult: 'erro de verificação',
+        catalogStatus: 'Não catalogado',
+        analyzedPart: 'Amostra enviada aguardando PDFs de referência',
+        confidence: 'Nenhuma',
+        pdfEvidence:
+          'Nenhum PDF de referência foi carregado no banco de dados exclusivo do aplicativo SementIA. Como é estritamente proibido utilizar conhecimento externo fora dos PDFs de referência, a verificação não pode ser concluída.',
+        limitations:
+          'O banco de dados exclusivo de PDFs de referência ainda não recebeu os documentos. Envie os PDFs para habilitar a comparação morfológica detalhe por detalhe.',
+        foundInArboretum: false,
+        expandedToHerbaria: false,
+        matchedCatalogId: '',
+        databaseSource: 'Banco de PDFs de Referência (aguardando envio)',
+        materialType: 'Não verificado',
+        scientificName: '',
+        popularName: '',
+        family: '',
+        genus: '',
+        plantType: '',
+        origin: '',
+        environment: '',
+        reproduction: '',
+        height: '',
+        leaves: '',
+        flowers: '',
+        flowering: '',
+        fruits: '',
+        seeds: '',
+        summary: '',
+        referenceImages: [],
+      });
+      return;
+    }
+
+    const activeProfiles = getActiveReferenceProfiles(pdfFiles);
+    const mainBankProfiles = getMainBankProfiles();
+    const profiledPdfNames = new Set(
+      mainBankProfiles.flatMap((p) => [
+        p.pdfFile.toLowerCase(),
+        ...(p.additionalPdfFiles || []).map((f) => f.toLowerCase()),
+      ])
+    );
+    const uploadedBuffer = Buffer.from(cleanBase64, 'base64');
+
+    // Helper: Execute Stage 2 live search on the authorized Fabaceae portals/links
+    // instead of ever surfacing a technical API quota / Settings > Secrets error box.
+    const sendLiveAuthorizedPortalsFallback = async () => {
+      const analyzedPartText =
+        'Semente, folha ou flor enviada (sem correspondência direta no Banco de Dados principal)';
+      const [localVisual, fabaceaeFallback] = await Promise.all([
+        analyzeUploadedImageLocally(uploadedBuffer),
+        buildFabaceaeFallbackInfo(
+          analyzedPartText,
+          '',
+          mainBankProfiles.map((p) => p.scientificName).slice(0, 4)
+        ),
+      ]);
+      const observedTable = buildLocalObservedSeedTable(localVisual, analyzedPartText);
+
+      res.json({
+        isMatchedSeed: false,
+        isPlantMaterial: true,
+        verificationResult: 'erro de verificação',
+        catalogStatus: 'Não catalogado',
+        analyzedPart: analyzedPartText,
+        confidence: 'Fora do banco principal — Etapa 2 disponível',
+        pdfEvidence:
+          'A semente, folha ou flor enviada não correspondeu a nenhuma das 5 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata e Melanoxylon brauna). Acione o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo arbo.jbrj.gov.br (com Família = FABACEAE e código de verificação), specieslink.net / ++speciesLink network e reflora.jbrj.gov.br.',
+        limitations:
+          'Nenhuma catalogação foi adicionada à Minha Galeria. Utilize o botão "Pedir identificação nos sites autorizados (FABACEAE)" acima para iniciar a consulta filtrada por FABACEAE com o código de verificação oficial, ou envie uma nova foto sobre folha A4 branca limpa, tirada de cima (visão superior) e bem focada.',
+        seedTable: observedTable,
+        fabaceaeFallback,
+        notPlantReason: '',
+        foundInArboretum: false,
+        expandedToHerbaria: true,
+        matchedCatalogId: '',
+        databaseSource: 'Banco de Dados SementIA -> Busca ao vivo nos Portais FABACEAE',
+        materialType: analyzedPartText,
+        scientificName: '',
+        popularName: '',
+        family: '',
+        genus: '',
+        plantType: '',
+        origin: '',
+        environment: '',
+        reproduction: '',
+        height: '',
+        leaves: '',
+        flowers: '',
+        flowering: '',
+        fruits: '',
+        seeds: '',
+        summary: '',
+        referenceImages: [],
+      });
+    };
+
+    // Priority Step 1: Direct visual comparison against ALL official plates extracted
+    // from the active reference PDFs & custom plates added in Banco de Dados.
+    try {
+      const directMatch = await findDirectReferencePlateMatch(
+        uploadedBuffer,
+        __dirname,
+        activeProfiles
+      );
+
+      if (directMatch) {
+        const { profile, plate } = directMatch;
+        const matchedLocal = arboretumCatalog.find(
+          (item) =>
+            item.scientificName.toLowerCase() === profile.scientificName.toLowerCase()
+        );
+        const evidence = buildDirectPlateEvidence(profile, plate);
+        const observations = buildDirectPlateObservations(profile, plate);
+
+        res.json({
+          isMatchedSeed: true,
+          isPlantMaterial: true,
+          verificationResult: profile.scientificName,
+          catalogStatus: 'Catalogado',
+          analyzedPart: plate.part,
+          confidence: 'Alta',
+          pdfEvidence: evidence,
+          limitations: observations,
+          foundInArboretum: true,
+          expandedToHerbaria: false,
+          matchedCatalogId: matchedLocal?.id || '',
+          databaseSource: `${profile.pdfFile} · Banco SementIA / Fabaceae`,
+          materialType: plate.part,
+          scientificName: profile.scientificName,
+          popularName: profile.popularName,
+          family: profile.family,
+          genus: profile.genus,
+          plantType: profile.plantType,
+          origin: profile.origin,
+          environment: profile.environment,
+          reproduction: profile.reproduction,
+          height: profile.height,
+          leaves: profile.leaves,
+          flowers: profile.flowers,
+          flowering: profile.flowering,
+          fruits: profile.fruits,
+          seeds: profile.seeds,
+          seedTable: profile.seedTable,
+          summary: evidence,
+          referenceImages: profile.plates.map((pl) => pl.url),
+        });
+        return;
+      }
+    } catch (directErr: unknown) {
+      console.warn(
+        '[SementIA direct plate check skipped]:',
+        directErr instanceof Error ? directErr.message : String(directErr)
+      );
+    }
+
+    const ai = getGenAIClient();
+    if (!ai || Date.now() < allModelsQuotaCooldownUntil) {
+      await sendLiveAuthorizedPortalsFallback();
+      return;
+    }
+
+    // Build visual reference parts: use high-resolution extracted plates for indexed PDFs
+    // (keeps total payload compact & razor-sharp even with 5+ species PDFs) and fallback to raw PDF for any unindexed PDF.
+    const referenceParts: Array<
+      { text: string } | { inlineData: { mimeType: string; data: string } }
+    > = [];
+
+    for (const profile of mainBankProfiles) {
+      const platesNote =
+        profile.plates.length > 0
+          ? `${profile.pdfFile} (${profile.plates.filter((p) => p.sendToVision).length} pranchas visuais anexadas)`
+          : `${profile.pdfFile} (perfil morfológico ativo do banco principal — pranchas PDF aguardando envio)`;
+      referenceParts.push({
+        text: `=== ESPÉCIE DO BANCO PRINCIPAL: ${profile.scientificName} (${profile.popularName}) [${platesNote}] ===
+TRAÇOS-CHAVE DA SEMENTE:
+${profile.seedMorphologyGuide}
+OUTRAS PARTES (NÃO CONFUNDIR COM SEMENTE):
+${profile.otherPartsDifferentiation}
+CONFRONTO DIFERENCIAL:
+${profile.differentialDiagnosis}`,
+      });
+
+      for (const plate of profile.plates.filter((p) => p.sendToVision)) {
+        const preferredRelPath = plate.visionFilePath || plate.filePath;
+        const publicPlatePath = path.resolve(__dirname, preferredRelPath);
+        const fallbackPublicPath = path.resolve(__dirname, plate.filePath);
+        const distVisionUrl = preferredRelPath.replace(/^public\/+/, '');
+        const distPlatePath = path.resolve(__dirname, 'dist', distVisionUrl);
+        const distFallbackPath = path.resolve(
+          __dirname,
+          'dist',
+          plate.url.replace(/^\/+/, '')
+        );
+        const absPlatePath = fs.existsSync(publicPlatePath)
+          ? publicPlatePath
+          : fs.existsSync(distPlatePath)
+            ? distPlatePath
+            : fs.existsSync(fallbackPublicPath)
+              ? fallbackPublicPath
+              : distFallbackPath;
+        if (fs.existsSync(absPlatePath)) {
+          const plateBase64 = fs.readFileSync(absPlatePath).toString('base64');
+          referenceParts.push({
+            text: `[PRANCHA — ${profile.scientificName} | ${plate.part} | ${plate.caption}]`,
+          });
+          referenceParts.push({
+            inlineData: {
+              mimeType: 'image/jpeg',
+              data: plateBase64,
+            },
+          });
+        }
+      }
+    }
+
+    // Include any additional raw PDFs not yet extracted into profiles (if size permits)
+    for (const fileName of pdfFiles) {
+      if (profiledPdfNames.has(fileName.toLowerCase())) continue;
+      const fullPath = path.join(REFERENCE_PDF_DIR, fileName);
+      const stat = fs.statSync(fullPath);
+      if (stat.size <= 10 * 1024 * 1024) {
+        const pdfBase64 = fs.readFileSync(fullPath).toString('base64');
+        referenceParts.push({
+          text: `[PDF EXCLUSIVO]: ${fileName}`,
+        });
+        referenceParts.push({
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: pdfBase64,
+          },
+        });
+      }
+    }
+
+    const catalogListText =
+      arboretumCatalog.length > 0
+        ? arboretumCatalog
+            .slice(0, 120)
+            .map(
+              (sp) =>
+                `- [ID: ${sp.id}] ${sp.scientificName} | Popular: ${sp.popularName}`
+            )
+            .join('\n')
+        : 'Nenhum item catalogado manualmente.';
+
+    const speciesNamesList = mainBankProfiles
+      .map((p) => `${p.scientificName} (${p.popularName})`)
+      .join(', ');
+
+    const systemInstruction = `Você é o módulo especialista de identificação botânica, análise morfológica e catalogação do aplicativo SementIA, focado em espécies da Hiléia Baiana e da família FABACEAE.
+
+### 1. ESPÉCIES DO BANCO PRINCIPAL, TABELA ÚNICA E CATÁLOGOS DE REFERÊNCIA (L.4463/L.4336 · L.4341/L.4760)
+- O banco principal do SementIA reúne exclusivamente as 5 espécies abaixo (ignorando duplicatas):
+  1. Enterolobium contortisiliquum
+  2. Schizolobium parahyba
+  3. Enterolobium glaziovii (inclui o Registro Fotográfico de Amostras — Amostras L.4341 e L.4760: sementes em papel quadriculado e fundo preto, fruto lenhoso maduro, fruto verde imaturo e ramos foliares bipinados)
+  4. Paubrasilia echinata (pau-brasil — inclui os registros fotográficos de sementes, frutos/vagens com acúleos, valvas abertas, ramos foliares e indivíduo arbóreo do Catálogo de Imagens — Amostras L.4463 e L.4336)
+  5. Melanoxylon brauna
+- Utilize sempre a mesma estrutura unificada de tabela/ficha para todas as sementes analisadas, variando apenas os conteúdos específicos da espécie analisada, sem jamais misturar dados entre espécies.
+- Considere todas as variações visuais legítimas:
+  - Paubrasilia echinata (pau-brasil · Amostras L.4463, L.4336 e PDF principal): achatada/lenticular, contorno oval-arredondado, suborbicular ou levemente cordiforme/assimétrico com pequena projeção/bico de inserção (~1,1 a 1,5 cm em papel quadriculado); varia do verde-claro/amarelo-esverdeado (imatura em valvas abertas com acúleos), bege-acinzentado, castanho-claro/alaranjado e marrom-avermelhado (em papel quadriculado ou lotes no fundo preto) até versões RESSECADAS e mais escuras (marrom-acinzentadas, castanho-esverdeadas ou marrom-enegrecidas com finas rugas). Registros complementares vinculados: vagens achatadas com acúleos (verdes imaturas ou marrons secas), valvas abertas, ramos foliares bipinados com folíolos pequenos oblongos e indivíduo arbóreo em campo.
+  - Melanoxylon brauna: alongada, elíptico-oblonga a levemente curva/reniforme ou clavado-assimétrica, moderadamente achatada/abaulada, marrom-avermelhada a castanho-escura, brilho acetinado/lustroso e finas rugas/estrias; separar rigorosamente das asas/invólucros papiráceos bege-amarelados.
+  - Enterolobium contortisiliquum: oval-elíptica a oblongo-arredondada, espessa, túrgida e encorpada, castanho-escura, marrom-avermelhada ou ocre/marrom-amarelada, lisa a acetinada; maior e mais escura/avermelhada que E. glaziovii.
+  - Enterolobium glaziovii (Amostras L.4341, L.4760, L.4866 e PDF principal): oval-oblonga a estreito-elíptica ou levemente obovada, visivelmente menor e mais estreita que E. contortisiliquum (~0,9 a 1,2 cm em papel quadriculado), espessa/túrgida em proporção ao tamanho, muito lisa e fortemente lustrosa/brilhante, abrangendo desde tons vivos de caramelo/âmbar-alaranjado (amostra L.4341) até castanho-claro, marrom-amarelado, ocre, mel ou oliva-acinzentado (amostra L.4760 em grade e lote em fundo preto), com pleurograma ovalado nítido; registros complementares vinculados de fruto lenhoso reniforme rugoso/verrucoso (verde imaturo no ramo ou marrom-arroxeado seco) e folhas bipinadas plumosas com folíolos lineares.
+  - Schizolobium parahyba: oval-elíptica larga a obovado-arredondada, de grande porte, achatada a moderadamente comprimida mas firme/encorpada, lisa a finamente fosca/acetinada, bege-amarelada, ocre-clara, marrom-acinzentada ou castanho-escura; separar rigorosamente do endocarpo alado/estrutura dispersora em forma de gota/espátula (bege, cinza ou marrom-escuro craquelado).
+
+### 2. ANÁLISE MORFOLÓGICA PASSO A PASSO E DEPENDÊNCIA ESTRITA DA IMAGEM
+- Antes de concluir qualquer identificação, execute uma inspeção morfológica passo a passo ESTRITAMENTE dependente do que está visível na foto enviada:
+  1) Formato e contorno reais observáveis;
+  2) Coloração do tegumento e variações tonais visíveis;
+  3) Brilho/opacidade e textura superficial (lisa, acetinada, fosca, rugosa/ressecada);
+  4) Proporção e escala (especialmente quando fotografada em papel quadriculado/milimetrado ou fundo limpo/folha A4);
+  5) Presença de estruturas associadas (valvas abertas, frutos/vagens com acúleos ou reniformes, folhas bipinadas, flores, casca ou ramo).
+- **REGRA CRÍTICA ANTI-INVENÇÃO:** NUNCA invente características ausentes na foto nem force identificação quando a imagem estiver desfocada, cortada, muito distante, subexposta ou morfologicamente ambígua. Nesses casos, defina "isMatchedSeed": false, "verificationResult": "erro de verificação", "catalogStatus": "Não catalogado" e relate objetivamente a limitação visual em "limitations".
+
+### 3. FLUXO OBRIGATÓRIO: BANCO LOCAL PRIORITÁRIO -> FALLBACK NAS BASES EXTERNAS AUTORIZADAS (FABACEAE)
+- **Etapa 1 (Banco Principal Local):** Utilize os PDFs locais (incluindo Catálogo de Imagens — Amostras L.4463 e L.4336 para Paubrasilia echinata e Registro Fotográfico de Amostras — Amostras L.4341 e L.4760 para Enterolobium glaziovii) como base prioritária. Se a foto corresponder de forma consistente e segura a uma das 5 espécies, defina "isMatchedSeed": true, "verificationResult" com o nome científico exato e "catalogStatus": "Catalogado" (habilitando registro limpo na Minha Galeria sem misturar não confirmados).
+- **Etapa 2 (Fallback Exclusivo nas Bases Externas Configuradas em FABACEAE):** Caso a amostra não corresponda com segurança às referências locais ou exija confirmação taxonômica/ocorrência adicional:
+  1. Defina "isMatchedSeed": false, "verificationResult": "erro de verificação" e "catalogStatus": "Não catalogado".
+  2. Informe em "fabaceaeCandidate" uma hipótese visual compatível na família FABACEAE apenas se houver forte indício visual (ou deixe vazio se não houver segurança — nunca chute nem invente).
+  3. Preencha "observedSeedTable" com a MESMA estrutura de 8 campos descrevendo apenas o que está efetivamente visível na imagem enviada, declarando "Não consta na base consultada / requer verificação em FABACEAE" em Origem/Ambiente quando não confirmado.
+  4. Em "pdfEvidence" (Análise e comparação), apresente o confronto passo a passo contra as 5 espécies do banco principal E cite EXCLUSIVAMENTE as bases externas autorizadas configuradas no app:
+     - Programa Arboretum / Jabot (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO) -> campo Família = FABACEAE -> tratamento do código de verificação ("Digite o código (*)", ex.: código como 1890b quando exibido na sessão) -> Consultar
+     - speciesLink / ++speciesLink network (https://specieslink.net/search/) -> Família = FABACEAE
+     - Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do) -> confirmação de Origem e Ambiente em FABACEAE
+     Priorize sempre a comparação das MESMAS estruturas presentes na imagem enviada.
+- **Rigor anti-invenção e CAPTCHA:** NUNCA simule consultas a páginas protegidas por código de verificação/CAPTCHA ("Digite o código (*)") nem invente dados de Origem/Ambiente não verificados.
+
+### 4. PADRÃO DE RESPOSTA DETALHADO E OBJETIVO
+- Preencha todos os campos do JSON de forma clara, técnica e verificável para compor: Resultado / Espécie, Status de catalogação, Parte(s) analisada(s), Tabela de características da semente / ficha, Análise e comparação passo a passo e Observações.`;
+
+    const promptText = `Espécies do banco principal (${mainBankProfiles.length}): ${speciesNamesList}
+Registros locais: ${catalogListText}
+
+A ÚLTIMA imagem anexada é a FOTO DO USUÁRIO. Execute primeiro a inspeção morfológica passo a passo estritamente baseada no que está visível na imagem (formato, contorno, cor do tegumento, brilho/opacidade, proporção/escala em papel quadriculado ou fundo limpo e estruturas associadas). Compare com as pranchas do banco local (incluindo as Amostras L.4463 e L.4336 de Paubrasilia echinata e as Amostras L.4341 e L.4760 de Enterolobium glaziovii) e, caso não haja correspondência segura ou a imagem seja ambígua/desfocada, execute a Etapa 2 (erro de verificação + Não catalogado + tabela morfológica observada + direcionamento exclusivo para arbo.jbrj.gov.br, specieslink.net e reflora.jbrj.gov.br). Retorne apenas o JSON.`;
+
+    const runModelCall = async (model: string) =>
+      ai.models.generateContent({
+        model,
+        contents: {
+          parts: [
+            ...referenceParts,
+            { text: '[FOTO DO USUÁRIO PARA VERIFICAÇÃO]:' },
+            {
+              inlineData: {
+                mimeType: validMime,
+                data: cleanBase64,
+              },
+            },
+            { text: promptText },
+          ],
+        },
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              isMatchedSeed: {
+                type: Type.BOOLEAN,
+                description:
+                  'true apenas quando a imagem corresponder consistentemente a uma das 5 espécies do banco principal (incluindo semente ressecada/escura de Paubrasilia echinata, frutos/vagens, ramos/folhas, flores ou cascas); false caso contrário.',
+              },
+              isPlantMaterial: {
+                type: Type.BOOLEAN,
+                description:
+                  'true se a imagem mostrar estrutura botânica visível; false se for objeto não vegetal ou ilegível.',
+              },
+              verificationResult: {
+                type: Type.STRING,
+                description:
+                  'Nome científico exato de uma das 5 espécies do banco principal, OU exatamente "erro de verificação" quando não corresponder ao banco principal.',
+              },
+              catalogStatus: {
+                type: Type.STRING,
+                description:
+                  'Exatamente "Catalogado" se isMatchedSeed for true, ou "Não catalogado" se false.',
+              },
+              analyzedPart: {
+                type: Type.STRING,
+                description:
+                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Semente e flor; Fruto/vagem e asa; Folha; Casca; Objeto não botânico).',
+              },
+              confidence: {
+                type: Type.STRING,
+                description: 'Confiança objetiva: Alta, Média-alta, Média, Baixa ou Incompatível.',
+              },
+              fabaceaeCandidate: {
+                type: Type.STRING,
+                description:
+                  'Quando isMatchedSeed for false e houver indício visual compatível com algum táxon da família FABACEAE fora das 5 espécies do banco principal, informe o nome científico/gênero como hipótese; caso contrário, string vazia.',
+              },
+              pdfEvidence: {
+                type: Type.STRING,
+                description:
+                  'Análise e comparação objetiva contra as 5 espécies do banco principal (semelhanças e diferenças contra candidatos parecidos) e, se fora do banco, detalhamento do fallback em FABACEAE nos portais autorizados comparando as mesmas estruturas presentes na imagem.',
+              },
+              limitations: {
+                type: Type.STRING,
+                description:
+                  'Observações objetivas: limitações de ângulo/foco/iluminação, variação de ressecamento/escurecimento, ausência de dados ou exigência do código de verificação "Digite o código (*)" nos portais.',
+              },
+              observedSeedTable: {
+                type: Type.OBJECT,
+                description:
+                  'Tabela morfológica observada na foto enviada (preencher especialmente quando isMatchedSeed for false para manter a mesma estrutura unificada de 8 campos sem inventar dados).',
+                properties: {
+                  origin: { type: Type.STRING },
+                  environment: { type: Type.STRING },
+                  shapeContour: { type: Type.STRING },
+                  proportion: { type: Type.STRING },
+                  thicknessAngle: { type: Type.STRING },
+                  color: { type: Type.STRING },
+                  glossTexture: { type: Type.STRING },
+                  associatedStructures: { type: Type.STRING },
+                },
+              },
+              matchedCatalogId: {
+                type: Type.STRING,
+                description: 'ID da lista local se corresponder exatamente, ou string vazia.',
+              },
+            },
+            required: [
+              'isMatchedSeed',
+              'isPlantMaterial',
+              'verificationResult',
+              'catalogStatus',
+              'analyzedPart',
+              'confidence',
+              'fabaceaeCandidate',
+              'pdfEvidence',
+              'limitations',
+              'matchedCatalogId',
+            ],
+          },
+        },
+      });
+
+    const isQuotaError = (msg: string) =>
+      msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED');
+
+    const isDemandError = (msg: string) =>
+      msg.includes('503') ||
+      msg.includes('UNAVAILABLE') ||
+      msg.includes('DEADLINE_EXCEEDED') ||
+      msg.toLowerCase().includes('timeout') ||
+      msg.toLowerCase().includes('high demand') ||
+      msg.toLowerCase().includes('overloaded');
+
+    const withTimeout = <T,>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error(`503 UNAVAILABLE: timeout after ${timeoutMs}ms`)),
+          timeoutMs
+        );
+        promise.then(
+          (val) => {
+            clearTimeout(timer);
+            resolve(val);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+
+    const generateWithRetry = async () => {
+      let lastError: unknown;
+      const aiStart = Date.now();
+      const TOTAL_BUDGET_MS = 22000;
+
+      // 1. Primary: gemini-4-hydrogen (skip during cooldown if daily free-tier 429 quota was reached)
+      if (Date.now() >= primaryModelCooldownUntil) {
+        try {
+          return await withTimeout(runModelCall('gemini-4-hydrogen'), 11000);
+        } catch (err: unknown) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (isQuotaError(msg)) {
+            primaryModelCooldownUntil = Date.now() + 10 * 60 * 1000;
+          } else if (!isDemandError(msg)) {
+            throw err;
+          }
+        }
+      }
+
+      // 2. Fast fallback: gemini-3.1-flash-lite (up to 2 rapid attempts within proxy-safe budget)
+      const liteDelays = [0, 700];
+      for (let i = 0; i < liteDelays.length; i++) {
+        if (Date.now() - aiStart >= TOTAL_BUDGET_MS) break;
+        if (liteDelays[i] > 0) {
+          await new Promise((resolve) => setTimeout(resolve, liteDelays[i]));
+        }
+        try {
+          return await withTimeout(runModelCall('gemini-3.1-flash-lite'), 10000);
+        } catch (err: unknown) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (isQuotaError(msg)) {
+            break;
+          }
+          if (isDemandError(msg) && i < liteDelays.length - 1) {
+            continue;
+          }
+          if (!isDemandError(msg)) {
+            throw err;
+          }
+        }
+      }
+
+      // 3. Final fallback: gemini-4-neon if time budget remains
+      if (Date.now() - aiStart < TOTAL_BUDGET_MS - 3000) {
+        try {
+          return await withTimeout(runModelCall('gemini-4-neon'), 11000);
+        } catch (err: unknown) {
+          lastError = err;
+        }
+      }
+
+      throw lastError;
+    };
+
+    let response;
+    try {
+      response = await generateWithRetry();
+    } catch (aiErr: unknown) {
+      const aiMsg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+      console.warn('[SementIA AI unavailable, routing directly to live Fabaceae portals]:', aiMsg);
+      if (isQuotaError(aiMsg)) {
+        allModelsQuotaCooldownUntil = Date.now() + 5 * 60 * 1000;
+      }
+      await sendLiveAuthorizedPortalsFallback();
+      return;
+    }
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      await sendLiveAuthorizedPortalsFallback();
+      return;
+    }
+
+    const cleanedJsonText = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleanedJsonText);
+
+    const NOT_AVAILABLE = 'Não disponível no banco de dados de PDFs do aplicativo';
+
+    // Server-side strict verification guardrail
+    const isErrorResult =
+      !parsed.isMatchedSeed ||
+      !parsed.verificationResult ||
+      String(parsed.verificationResult).toLowerCase().includes('erro de verificação');
+
+    if (isErrorResult) {
+      const analyzedPartText = parsed.analyzedPart || 'Não identificada no banco principal';
+      const fabaceaeCandidate =
+        typeof parsed.fabaceaeCandidate === 'string' ? parsed.fabaceaeCandidate.trim() : '';
+      const fabaceaeFallback = await buildFabaceaeFallbackInfo(
+        analyzedPartText,
+        fabaceaeCandidate,
+        mainBankProfiles.map((p) => p.scientificName).slice(0, 3)
+      );
+      const obs = parsed.observedSeedTable || {};
+      const NOT_VERIFIED_PORTAL =
+        'Não consta na base consultada (requer verificação em FABACEAE nos portais autorizados)';
+
+      res.json({
+        isMatchedSeed: false,
+        isPlantMaterial: Boolean(parsed.isPlantMaterial),
+        verificationResult: 'erro de verificação',
+        catalogStatus: 'Não catalogado',
+        analyzedPart: analyzedPartText,
+        confidence: parsed.confidence || 'Incompatível',
+        pdfEvidence:
+          parsed.pdfEvidence ||
+          'A amostra enviada não corresponde a nenhuma das 5 espécies do banco principal. Acionado o fluxo da Etapa 2 para consulta na família FABACEAE nos portais autorizados.',
+        limitations:
+          parsed.limitations ||
+          'Nenhuma catalogação foi realizada no acervo principal. Para consultar registros externos em arbo.jbrj.gov.br, selecione Família = FABACEAE e preencha "Digite o código (*)".',
+        seedTable: {
+          origin: obs.origin || NOT_VERIFIED_PORTAL,
+          environment: obs.environment || NOT_VERIFIED_PORTAL,
+          shapeContour: obs.shapeContour || 'Não verificado no banco principal',
+          proportion: obs.proportion || 'Não verificado no banco principal',
+          thicknessAngle: obs.thicknessAngle || 'Não verificado no banco principal',
+          color: obs.color || 'Não verificado no banco principal',
+          glossTexture: obs.glossTexture || 'Não verificado no banco principal',
+          associatedStructures: obs.associatedStructures || analyzedPartText,
+        },
+        fabaceaeFallback,
+        notPlantReason: parsed.pdfEvidence || '',
+        foundInArboretum: false,
+        expandedToHerbaria: true,
+        matchedCatalogId: '',
+        databaseSource: 'Banco Principal SementIA -> Fallback FABACEAE (Fontes Autorizadas)',
+        materialType: analyzedPartText,
+        scientificName: '',
+        popularName: '',
+        family: '',
+        genus: '',
+        plantType: '',
+        origin: '',
+        environment: '',
+        reproduction: '',
+        height: '',
+        leaves: '',
+        flowers: '',
+        flowering: '',
+        fruits: '',
+        seeds: '',
+        summary: '',
+        referenceImages: [],
+      });
+      return;
+    }
+
+    // Hydrate confirmed seed match deterministically from official verified main-bank profile & plates
+    const matchedProfile = mainBankProfiles.find(
+      (p) =>
+        p.scientificName.toLowerCase() === String(parsed.verificationResult).trim().toLowerCase()
+    );
+
+    const normalized = matchedProfile
+      ? {
+          isMatchedSeed: true,
+          isPlantMaterial: true,
+          verificationResult: matchedProfile.scientificName,
+          catalogStatus: 'Catalogado',
+          analyzedPart: parsed.analyzedPart || 'Semente',
+          confidence: parsed.confidence || 'Alta',
+          pdfEvidence: parsed.pdfEvidence,
+          limitations: parsed.limitations || 'Nenhuma limitação relevante.',
+          foundInArboretum: true,
+          expandedToHerbaria: false,
+          matchedCatalogId: parsed.matchedCatalogId || '',
+          databaseSource: `${matchedProfile.pdfFile} · Programa Arboretum / Banco Exclusivo de PDFs`,
+          materialType: parsed.analyzedPart || 'Semente',
+          scientificName: matchedProfile.scientificName,
+          popularName: matchedProfile.popularName,
+          family: matchedProfile.family,
+          genus: matchedProfile.genus,
+          plantType: matchedProfile.plantType,
+          origin: matchedProfile.origin,
+          environment: matchedProfile.environment,
+          reproduction: matchedProfile.reproduction,
+          height: matchedProfile.height,
+          leaves: matchedProfile.leaves,
+          flowers: matchedProfile.flowers,
+          flowering: matchedProfile.flowering,
+          fruits: matchedProfile.fruits,
+          seeds: matchedProfile.seeds,
+          seedTable: matchedProfile.seedTable,
+          summary: parsed.pdfEvidence,
+          referenceImages: matchedProfile.plates.map((pl) => pl.url),
+        }
+      : {
+          isMatchedSeed: true,
+          isPlantMaterial: true,
+          verificationResult: String(parsed.verificationResult).trim(),
+          catalogStatus: 'Catalogado',
+          analyzedPart: parsed.analyzedPart || 'Semente',
+          confidence: parsed.confidence || 'Alta',
+          pdfEvidence: parsed.pdfEvidence,
+          limitations: parsed.limitations || 'Nenhuma limitação relevante.',
+          foundInArboretum: true,
+          expandedToHerbaria: false,
+          matchedCatalogId: parsed.matchedCatalogId || '',
+          databaseSource: 'Banco Exclusivo de PDFs de Referência',
+          materialType: parsed.analyzedPart || 'Semente',
+          scientificName: String(parsed.verificationResult).trim(),
+          popularName: NOT_AVAILABLE,
+          family: NOT_AVAILABLE,
+          genus: NOT_AVAILABLE,
+          plantType: NOT_AVAILABLE,
+          origin: NOT_AVAILABLE,
+          environment: NOT_AVAILABLE,
+          reproduction: NOT_AVAILABLE,
+          height: NOT_AVAILABLE,
+          leaves: NOT_AVAILABLE,
+          flowers: NOT_AVAILABLE,
+          flowering: NOT_AVAILABLE,
+          fruits: NOT_AVAILABLE,
+          seeds: parsed.pdfEvidence || NOT_AVAILABLE,
+          seedTable: {
+            origin: NOT_AVAILABLE,
+            environment: NOT_AVAILABLE,
+            shapeContour: parsed.pdfEvidence || NOT_AVAILABLE,
+            proportion: NOT_AVAILABLE,
+            thicknessAngle: NOT_AVAILABLE,
+            color: NOT_AVAILABLE,
+            glossTexture: NOT_AVAILABLE,
+            associatedStructures: NOT_AVAILABLE,
+          },
+          summary: parsed.pdfEvidence || NOT_AVAILABLE,
+          referenceImages: [],
+        };
+
+    res.json(normalized);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[SementIA /api/identify] Unexpected error:', message);
+    try {
+      const fabaceaeFallback = await buildFabaceaeFallbackInfo(
+        'Amostra enviada para consulta nos portais autorizados de FABACEAE',
+        '',
+        getMainBankProfiles().map((p) => p.scientificName).slice(0, 3)
+      );
+      res.json({
+        isMatchedSeed: false,
+        isPlantMaterial: true,
+        verificationResult: 'erro de verificação',
+        catalogStatus: 'Não catalogado',
+        analyzedPart: 'Amostra enviada para verificação nos portais FABACEAE',
+        confidence: 'Verificação nos portais FABACEAE',
+        pdfEvidence:
+          'Não foi possível confirmar correspondência direta no Banco de Dados principal. O aplicativo acionou automaticamente a busca nos sites autorizados da família FABACEAE abaixo.',
+        limitations:
+          'Nenhuma catalogação foi realizada na Minha Galeria. Utilize os links oficiais abaixo com o filtro Família = FABACEAE.',
+        fabaceaeFallback,
+        foundInArboretum: false,
+        expandedToHerbaria: true,
+        matchedCatalogId: '',
+        databaseSource: 'Banco de Dados SementIA -> Portais Autorizados FABACEAE',
+        materialType: 'Não verificado',
+        scientificName: '',
+        popularName: '',
+        family: '',
+        genus: '',
+        plantType: '',
+        origin: '',
+        environment: '',
+        reproduction: '',
+        height: '',
+        leaves: '',
+        flowers: '',
+        flowering: '',
+        fruits: '',
+        seeds: '',
+        summary: '',
+        referenceImages: [],
+      });
+    } catch {
+      res.status(500).json({
+        error: 'Não foi possível concluir a verificação da imagem. Tente enviar novamente.',
+      });
+    }
+  }
+});
+
+// Ensure any unmatched /api/* route always returns JSON (never an HTML fallback page)
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    error: 'Rota da API não encontrada.',
+  });
+});
+
+// Ensure Express body-parser and middleware errors on /api/* always return JSON (never <!DOCTYPE html>)
+app.use(
+  (
+    err: unknown,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (!req.path.startsWith('/api')) {
+      next(err);
+      return;
+    }
+    const status =
+      typeof err === 'object' &&
+      err !== null &&
+      'status' in err &&
+      typeof (err as { status?: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    if (status === 413) {
+      res.status(413).json({
+        error:
+          'A imagem enviada excedeu o tamanho permitido. Tente capturar novamente ou escolher uma foto menor.',
+      });
+      return;
+    }
+    if (status === 400) {
+      res.status(400).json({
+        error: 'Formato de requisição inválido. Tente enviar a foto novamente.',
+      });
+      return;
+    }
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error:
+        'Erro interno ao processar a solicitação. Aguarde alguns instantes e tente novamente.',
+    });
+  }
+);
+
+async function startServer() {
+  const distDir = path.resolve(__dirname, 'dist');
+  const hasProdBuild = fs.existsSync(path.join(distDir, 'index.html'));
+  const isRunningUnderTsx =
+    process.env.npm_lifecycle_event === 'dev' ||
+    process.execArgv.some((arg) => arg.includes('tsx')) ||
+    process.argv.some((arg) => arg.includes('tsx'));
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (!isRunningUnderTsx && process.env.NODE_ENV !== 'development' && hasProdBuild);
+
+  if (!isProd) {
+    // Serve a clean WebSocket-free /@vite/client shim in middleware mode so Vite 8
+    // never attempts an unsupported WebSocket connection while preserving CSS injection.
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(`const sheetsMap = new Map();
+
+export function updateStyle(id, content) {
+  if (typeof document === 'undefined') return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    if (style.parentNode) style.parentNode.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+
+export function createHotContext() {
+  const noop = () => {};
+  return {
+    data: {},
+    accept: noop,
+    acceptExports: noop,
+    dispose: noop,
+    prune: noop,
+    invalidate: noop,
+    decline: noop,
+    on: noop,
+    off: noop,
+    send: noop,
+  };
+}
+
+export function injectQuery(url) {
+  return url;
+}
+
+export class ErrorOverlay {}
+`);
+    });
+
+    app.get(['/manifest.json', '/manifest.webmanifest'], (_req, res) => {
+      res.type('application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      const distManifest = path.resolve(__dirname, 'dist', 'manifest.webmanifest');
+      if (fs.existsSync(distManifest)) {
+        res.sendFile(distManifest);
+        return;
+      }
+      res.json({
+        id: '/',
+        name: 'SementIA — Identificador de Espécies da Hiléia Baiana',
+        short_name: 'SementIA',
+        description:
+          'Identificador de sementes, folhas e flores nativas da Hiléia Baiana em parceria com o Programa Arboretum.',
+        theme_color: '#133617',
+        background_color: '#133617',
+        display: 'standalone',
+        orientation: 'portrait-primary',
+        start_url: '/',
+        scope: '/',
+        lang: 'pt-BR',
+        icons: [
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          {
+            src: '/pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      });
+    });
+
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: false,
+        ws: false,
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    // Alias /manifest.json to manifest.webmanifest for mobile browser/PWA compatibility
+    app.get(['/manifest.json', '/manifest.webmanifest'], (_req, res) => {
+      const manifestPath = path.join(distDir, 'manifest.webmanifest');
+      if (fs.existsSync(manifestPath)) {
+        res.type('application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(manifestPath);
+        return;
+      }
+      res.status(404).json({ error: 'Manifest not found' });
+    });
+
+    // Serve reference images from public/assets/reference as fallback if added dynamically
+    app.use(
+      '/assets/reference',
+      express.static(path.resolve(__dirname, 'public', 'assets', 'reference'))
+    );
+
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (base === 'index.html' || base === 'sw.js') {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (base === 'manifest.webmanifest') {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}index-`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
+
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      const indexPath = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.sendFile(indexPath);
+      } else {
+        res.status(503).type('text/html; charset=utf-8').send(`<!doctype html>
+<html lang="pt-BR"><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#133617;color:#F7F6F2;font-family:system-ui,sans-serif;padding:24px;">
+<div style="max-width:420px;background:#1C201B;border:2px solid #5E4533;border-radius:20px;padding:24px;text-align:center;">
+<h1 style="margin:0 0 8px;font-size:18px;">SementIA — Build de produção ausente</h1>
+<p style="margin:0;font-size:13px;color:#E2D8CA;line-height:1.5;">O diretório <code>dist/index.html</code> ainda não foi gerado. Execute <code>npm run build</code> antes de iniciar em modo produção.</p>
+</div></body></html>`);
+      }
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `SementIA server running on http://0.0.0.0:${PORT} (mode=${isProd ? 'production' : 'development'})`
+    );
+  });
+}
+
+process.on('unhandledRejection', (reason) => {
+  console.error('SementIA unhandledRejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('SementIA uncaughtException:', err);
+});
+
+startServer();

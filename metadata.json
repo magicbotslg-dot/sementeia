@@ -1,0 +1,11 @@
+{
+  "name": "Remix SementIA teste 2",
+  "description": "Identificador de Espécies da Hiléia Baiana — Aplicativo PWA para identificação e catalogação de sementes, folhas e flores com IA em parceria com o Programa Arboretum.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

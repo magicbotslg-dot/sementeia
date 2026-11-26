@@ -1,0 +1,205 @@
+export interface SeedCharacteristicsTable {
+  origin: string;
+  environment: string;
+  shapeContour: string;
+  proportion: string;
+  thicknessAngle: string;
+  color: string;
+  glossTexture: string;
+  associatedStructures: string;
+}
+
+export interface SpeciesRecord {
+  id: string;
+  scientificName: string;
+  popularName: string;
+  family: string;
+  genus: string;
+  plantType: string;
+  origin: string;
+  environment: string;
+  reproduction: string;
+  height: string;
+  leaves: string;
+  flowers: string;
+  flowering: string;
+  fruits: string;
+  seeds: string;
+  summary?: string;
+  images: string[];
+  databaseSource: string;
+  foundInArboretum: boolean;
+  expandedToHerbaria: boolean;
+  materialType?: string;
+  isCustom?: boolean;
+  verificationResult?: string;
+  catalogStatus?: 'Catalogado' | 'Não catalogado';
+  analyzedPart?: string;
+  confidence?: string;
+  pdfEvidence?: string;
+  limitations?: string;
+  seedTable?: SeedCharacteristicsTable;
+}
+
+export interface GalleryEntry {
+  entryId: string;
+  species: SpeciesRecord;
+  capturedImage?: string;
+  sourceType: 'scanned' | 'searched';
+  timestamp: string;
+  materialType?: string;
+}
+
+export interface DatabaseSourceConfig {
+  id: string;
+  name: string;
+  description: string;
+  priority: 'primary' | 'fallback' | 'custom';
+  enabled: boolean;
+  speciesCount?: number;
+  url?: string;
+}
+
+export interface InfoTopic {
+  id: 'arboretum' | 'fll' | 'magicbots' | 'hileia';
+  title: string;
+  shortSubtitle: string;
+  eyebrow: string;
+  bodyParagraphs: string[];
+  highlights: { label: string; value: string }[];
+  heroImage?: string;
+}
+
+export interface FabaceaeFallbackPortal {
+  name: string;
+  url: string;
+  filterFamily: string;
+  requiresCaptcha: boolean;
+  captchaField?: string;
+  statusNote: string;
+  stepByStep: string;
+}
+
+export interface FabaceaeLiveRecord {
+  scientificName: string;
+  popularNames: string[];
+  family: string;
+  origin: string;
+  environment: string;
+  lifeForm?: string;
+  referenceUrl: string;
+  sourceName: string;
+}
+
+export interface JabotSpecimenRecord {
+  tombo: string;
+  barcode: string;
+  scientificName: string;
+  family: string;
+  determiner: string;
+  locality: string;
+  observations: string;
+  collector: string;
+  imageUrl?: string;
+  viewerUrl?: string;
+  fichaUrl?: string;
+  refloraUrl?: string;
+  herbarioUrl?: string;
+}
+
+export interface JabotSessionInfo {
+  sessionId: string;
+  captchaDataUrl: string;
+  genera: string[];
+}
+
+export interface FabaceaeFallbackInfo {
+  triggered: boolean;
+  candidateSpecies?: string;
+  analyzedStructures: string;
+  procedureSummary: string;
+  captchaNotice: string;
+  portals: FabaceaeFallbackPortal[];
+  liveRecords?: FabaceaeLiveRecord[];
+}
+
+export interface VerificationFailureReport {
+  verificationResult: string;
+  catalogStatus: 'Não catalogado';
+  analyzedPart: string;
+  confidence: string;
+  pdfEvidence: string;
+  limitations: string;
+  seedTable?: SeedCharacteristicsTable;
+  fabaceaeFallback?: FabaceaeFallbackInfo;
+}
+
+export interface IdentifyApiResponse {
+  isMatchedSeed: boolean;
+  isPlantMaterial: boolean;
+  notPlantReason?: string;
+  verificationResult: string;
+  catalogStatus: 'Catalogado' | 'Não catalogado';
+  analyzedPart: string;
+  confidence: string;
+  pdfEvidence: string;
+  limitations: string;
+  seedTable?: SeedCharacteristicsTable;
+  fabaceaeFallback?: FabaceaeFallbackInfo;
+  referenceImages?: string[];
+  foundInArboretum: boolean;
+  expandedToHerbaria: boolean;
+  matchedCatalogId?: string;
+  databaseSource: string;
+  materialType: string;
+  scientificName: string;
+  popularName: string;
+  family: string;
+  genus: string;
+  plantType: string;
+  origin: string;
+  environment: string;
+  reproduction: string;
+  height: string;
+  leaves: string;
+  flowers: string;
+  flowering: string;
+  fruits: string;
+  seeds: string;
+  summary?: string;
+  error?: string;
+}
+
+export interface DatabasePlateItem {
+  part: string;
+  caption: string;
+  url: string;
+  sendToVision?: boolean;
+}
+
+export interface DatabaseSpeciesItem {
+  id: string;
+  pdfFile: string;
+  scientificName: string;
+  popularName: string;
+  family: string;
+  genus: string;
+  plantType: string;
+  origin: string;
+  environment: string;
+  reproduction: string;
+  height: string;
+  leaves: string;
+  flowers: string;
+  flowering: string;
+  fruits: string;
+  seeds: string;
+  bark: string;
+  seedTable: SeedCharacteristicsTable;
+  differentialDiagnosis: string;
+  authorizedSources: string[];
+  plates: DatabasePlateItem[];
+  isBuiltIn?: boolean;
+}
+
+export type ActiveTab = 'home' | 'scan' | 'database' | 'gallery';

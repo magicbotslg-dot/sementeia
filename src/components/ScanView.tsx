@@ -1,0 +1,1522 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  ExternalLink,
+  FileText,
+  Globe,
+  ImagePlus,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Sun,
+  SwitchCamera,
+} from 'lucide-react';
+import type {
+  FabaceaeLiveRecord,
+  IdentifyApiResponse,
+  JabotSessionInfo,
+  JabotSpecimenRecord,
+  SpeciesRecord,
+  VerificationFailureReport,
+} from '../types/species';
+import { compressImageToDataUrl } from '../utils/storage';
+import { BrandLogo, CameraLeafIcon } from './BrandLogo';
+
+interface ScanViewProps {
+  catalog: SpeciesRecord[];
+  enabledDatabaseNames: string[];
+  onSpeciesIdentified: (species: SpeciesRecord, capturedImage: string) => void;
+}
+
+/**
+ * Tela de Escanear fiel à Página 6 do PDF APP - SEMENTIA adaptada ao tema escuro,
+ * operando em modo de verificação exclusiva nos PDFs de referência.
+ */
+export const ScanView: React.FC<ScanViewProps> = ({
+  catalog,
+  enabledDatabaseNames,
+  onSpeciesIdentified,
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const requestIdRef = useRef(0);
+
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraReady, setCameraReady] = useState(false);
+  const [isRequestingCamera, setIsRequestingCamera] = useState(false);
+  const [cameraFlash, setCameraFlash] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisPhase, setAnalysisPhase] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [verificationReport, setVerificationReport] =
+    useState<VerificationFailureReport | null>(null);
+  const [referencePdfCount, setReferencePdfCount] = useState<number | null>(null);
+  const [referenceSpeciesNames, setReferenceSpeciesNames] = useState<string[]>([]);
+  const [fabaceaeQuery, setFabaceaeQuery] = useState('');
+  const [searchingFabaceae, setSearchingFabaceae] = useState(false);
+  const [customFabaceaeResult, setCustomFabaceaeResult] = useState<{
+    searched: string;
+    record: FabaceaeLiveRecord | null;
+  } | null>(null);
+
+  // Interactive Stage 2: "Pedir identificação nos sites autorizados (FABACEAE)"
+  const [externalPanelOpen, setExternalPanelOpen] = useState(false);
+  const [selectedStructure, setSelectedStructure] = useState<
+    'Semente' | 'Folha' | 'Flor' | 'Fruto / Vagem' | 'Casca / Ramo'
+  >('Semente');
+  const [jabotSession, setJabotSession] = useState<JabotSessionInfo | null>(null);
+  const [loadingJabotSession, setLoadingJabotSession] = useState(false);
+  const [jabotSessionError, setJabotSessionError] = useState<string | null>(null);
+  const [jabotGenus, setJabotGenus] = useState('');
+  const [jabotSpecies, setJabotSpecies] = useState('');
+  const [jabotCaptchaCode, setJabotCaptchaCode] = useState('');
+  const [jabotWithImageOnly, setJabotWithImageOnly] = useState(true);
+  const [queryingJabot, setQueryingJabot] = useState(false);
+  const [jabotResults, setJabotResults] = useState<JabotSpecimenRecord[]>([]);
+  const [jabotQueriedOnce, setJabotQueriedOnce] = useState(false);
+  const [jabotQueryError, setJabotQueryError] = useState<string | null>(null);
+  const [jabotRefloraRecord, setJabotRefloraRecord] = useState<FabaceaeLiveRecord | null>(null);
+  const [photoGuideOpen, setPhotoGuideOpen] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/reference-pdfs')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          data: {
+            count?: number;
+            species?: { scientificName: string; popularName: string }[];
+          } | null
+        ) => {
+          if (active && data && typeof data.count === 'number') {
+            setReferencePdfCount(data.count);
+            if (Array.isArray(data.species)) {
+              setReferenceSpeciesNames(
+                data.species.map((s) => `${s.scientificName} (${s.popularName})`)
+              );
+            }
+          }
+        }
+      )
+      .catch(() => {
+        // Silent fallback if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+  }, []);
+
+  const startCamera = useCallback(
+    async (mode: 'environment' | 'user') => {
+      const reqId = ++requestIdRef.current;
+      stopCamera();
+      setCameraError(null);
+      setIsRequestingCamera(true);
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        if (reqId === requestIdRef.current) {
+          setIsRequestingCamera(false);
+          setCameraError(
+            'Câmera ao vivo indisponível neste navegador. Use "Tirar foto" para abrir a câmera do aparelho ou envie uma imagem.'
+          );
+        }
+        return;
+      }
+
+      const constraintFallbacks: MediaStreamConstraints[] = [
+        {
+          video: {
+            facingMode: { ideal: mode },
+            width: { ideal: 1280 },
+            height: { ideal: 960 },
+          },
+          audio: false,
+        },
+        {
+          video: {
+            facingMode: mode,
+          },
+          audio: false,
+        },
+        {
+          video: true,
+          audio: false,
+        },
+      ];
+
+      let stream: MediaStream | null = null;
+      let lastError: unknown = null;
+
+      for (const constraints of constraintFallbacks) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err: unknown) {
+          lastError = err;
+          const errName =
+            typeof err === 'object' && err !== null && 'name' in err
+              ? String((err as { name?: unknown }).name)
+              : '';
+          // Stop trying weaker constraints if permission or security blocked access
+          if (
+            errName === 'NotAllowedError' ||
+            errName === 'PermissionDeniedError' ||
+            errName === 'SecurityError'
+          ) {
+            break;
+          }
+        }
+      }
+
+      // Discard stream if component unmounted or a newer startCamera call happened
+      if (reqId !== requestIdRef.current) {
+        stream?.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      if (!stream) {
+        setIsRequestingCamera(false);
+        const errName =
+          typeof lastError === 'object' && lastError !== null && 'name' in lastError
+            ? String((lastError as { name?: unknown }).name)
+            : '';
+
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          setCameraError(
+            'Permissão de câmera bloqueada. Libere a câmera no navegador e toque em "Tentar câmera", ou use "Tirar foto".'
+          );
+        } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          setCameraError(
+            'Nenhuma câmera detectada para visualização ao vivo. Toque em "Tirar foto" ou "Enviar foto".'
+          );
+        } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+          setCameraError(
+            'A câmera está em uso por outro aplicativo. Feche-o e toque em "Tentar câmera", ou use "Tirar foto".'
+          );
+        } else {
+          setCameraError(
+            'Não foi possível iniciar a visualização ao vivo. Toque em "Tentar câmera" ou use "Tirar foto".'
+          );
+        }
+        return;
+      }
+
+      streamRef.current = stream;
+      const video = videoRef.current;
+
+      if (video) {
+        video.srcObject = stream;
+        video.muted = true;
+        video.playsInline = true;
+
+        await new Promise<void>((resolve) => {
+          if (video.readyState >= 1) {
+            resolve();
+            return;
+          }
+          const handleLoaded = () => {
+            video.removeEventListener('loadedmetadata', handleLoaded);
+            resolve();
+          };
+          video.addEventListener('loadedmetadata', handleLoaded, { once: true });
+          window.setTimeout(resolve, 1500);
+        });
+
+        if (reqId !== requestIdRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        try {
+          await video.play();
+        } catch {
+          // Keep stream ready if tracks are live and autoPlay handles playback
+        }
+      }
+
+      const hasLiveVideo = stream
+        .getVideoTracks()
+        .some((track) => track.readyState === 'live');
+
+      if (reqId === requestIdRef.current) {
+        setIsRequestingCamera(false);
+        if (hasLiveVideo) {
+          setCameraReady(true);
+          setCameraError(null);
+        } else {
+          stopCamera();
+          setCameraError(
+            'A câmera não pôde ser iniciada. Toque em "Tentar câmera" ou use "Tirar foto".'
+          );
+        }
+      }
+    },
+    [stopCamera]
+  );
+
+  useEffect(() => {
+    if (!capturedImage) {
+      void startCamera(facingMode);
+    }
+    return () => {
+      requestIdRef.current += 1;
+      stopCamera();
+    };
+  }, [facingMode, capturedImage, startCamera, stopCamera]);
+
+  const resetExternalSearchState = () => {
+    setExternalPanelOpen(false);
+    setSelectedStructure('Semente');
+    setJabotSession(null);
+    setLoadingJabotSession(false);
+    setJabotSessionError(null);
+    setJabotGenus('');
+    setJabotSpecies('');
+    setJabotCaptchaCode('');
+    setJabotResults([]);
+    setJabotQueriedOnce(false);
+    setJabotQueryError(null);
+    setJabotRefloraRecord(null);
+    setCustomFabaceaeResult(null);
+    setFabaceaeQuery('');
+  };
+
+  const runIdentification = async (rawDataUrl: string) => {
+    setErrorMsg(null);
+    setVerificationReport(null);
+    resetExternalSearchState();
+    setIsAnalyzing(true);
+    setAnalysisPhase('Triagem imediata da amostra na imagem...');
+
+    const phaseTimer = window.setTimeout(() => {
+      setAnalysisPhase(
+        'Comparando traços-chave discriminantes nos PDFs de referência...'
+      );
+    }, 1500);
+
+    try {
+      const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 896, 0.82);
+      setCapturedImage(compressedDataUrl);
+
+      const requestPayload = JSON.stringify({
+        imageBase64: compressedDataUrl,
+        mimeType: 'image/jpeg',
+        arboretumCatalog: catalog.map((sp) => ({
+          id: sp.id,
+          scientificName: sp.scientificName,
+          popularName: sp.popularName,
+          family: sp.family,
+          sourceName: sp.databaseSource,
+        })),
+        enabledDatabases: enabledDatabaseNames,
+      });
+
+      const sendIdentifyRequest = async () => {
+        const res = await fetch('/api/identify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: requestPayload,
+        });
+
+        const rawText = await res.text();
+        const trimmed = rawText.trim();
+        const contentType = res.headers.get('content-type') || '';
+        const looksLikeJson =
+          contentType.includes('application/json') ||
+          trimmed.startsWith('{') ||
+          trimmed.startsWith('[');
+
+        let parsed: IdentifyApiResponse | null = null;
+        if (looksLikeJson && trimmed.length > 0) {
+          try {
+            parsed = JSON.parse(trimmed) as IdentifyApiResponse;
+          } catch {
+            parsed = null;
+          }
+        }
+
+        return { res, parsed, trimmed };
+      };
+
+      let attempt = await sendIdentifyRequest();
+      const isTransientGateway =
+        !attempt.parsed &&
+        (attempt.res.status === 502 ||
+          attempt.res.status === 503 ||
+          attempt.res.status === 504 ||
+          attempt.trimmed.toLowerCase().startsWith('<!doctype') ||
+          attempt.trimmed.toLowerCase().startsWith('<html'));
+
+      if (isTransientGateway) {
+        setAnalysisPhase('Reconectando ao servidor de verificação morfológica...');
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        attempt = await sendIdentifyRequest();
+      }
+
+      if (!attempt.parsed) {
+        if (attempt.res.status === 413) {
+          throw new Error(
+            'A foto enviada é muito grande. Tente capturar novamente ou escolher outra imagem.'
+          );
+        }
+        if (attempt.res.status === 504 || attempt.res.status === 502) {
+          throw new Error(
+            'O tempo limite de resposta foi atingido durante a análise. Tente enviar a foto novamente.'
+          );
+        }
+        throw new Error(
+          'O servidor de verificação está temporariamente indisponível ou retornou uma resposta inválida. Aguarde alguns segundos e tente novamente.'
+        );
+      }
+
+      const data = attempt.parsed;
+
+      if (!attempt.res.ok) {
+        throw new Error(
+          data.error || 'Não foi possível concluir a verificação. Tente novamente.'
+        );
+      }
+
+      // Regra estrita: se não houver correspondência inequívoca com semente nos PDFs,
+      // retorna erro de verificação e NÃO cataloga o item.
+      if (
+        !data.isMatchedSeed ||
+        data.catalogStatus !== 'Catalogado' ||
+        data.verificationResult?.toLowerCase().includes('erro de verificação')
+      ) {
+        setVerificationReport({
+          verificationResult: 'erro de verificação',
+          catalogStatus: 'Não catalogado',
+          analyzedPart: data.analyzedPart || data.materialType || 'Não identificada nos PDFs',
+          confidence: data.confidence || 'Incompatível',
+          pdfEvidence:
+            data.pdfEvidence ||
+            data.notPlantReason ||
+            'A amostra enviada não apresenta correspondência verificável com nenhuma das 5 espécies do banco principal.',
+          limitations:
+            data.limitations ||
+            'Nenhuma catalogação foi efetuada no acervo principal. Utilize o fluxo da Etapa 2 nas fontes autorizadas de FABACEAE.',
+          seedTable: data.seedTable,
+          fabaceaeFallback: data.fabaceaeFallback,
+        });
+        setPhotoGuideOpen(false);
+        return;
+      }
+
+      const matchedRecord = data.matchedCatalogId
+        ? catalog.find((c) => c.id === data.matchedCatalogId)
+        : catalog.find(
+            (c) =>
+              c.scientificName.toLowerCase() === data.scientificName.toLowerCase() ||
+              c.scientificName.toLowerCase() === data.verificationResult.toLowerCase()
+          );
+
+      const officialImages = Array.isArray(data.referenceImages) ? data.referenceImages : [];
+
+      const resolvedSpecies: SpeciesRecord = matchedRecord
+        ? {
+            ...matchedRecord,
+            origin: data.origin || matchedRecord.origin,
+            environment: data.environment || matchedRecord.environment,
+            seedTable: data.seedTable || matchedRecord.seedTable,
+            images: matchedRecord.images.length > 0 ? matchedRecord.images : officialImages,
+            foundInArboretum: true,
+            expandedToHerbaria: false,
+            databaseSource:
+              data.databaseSource || matchedRecord.databaseSource || 'Banco de PDFs de Referência',
+            materialType: data.analyzedPart || data.materialType || matchedRecord.materialType,
+            summary: data.summary || matchedRecord.summary,
+            verificationResult: data.verificationResult || matchedRecord.scientificName,
+            catalogStatus: 'Catalogado',
+            analyzedPart: data.analyzedPart || data.materialType || 'Semente',
+            confidence: data.confidence || 'Alta',
+            pdfEvidence: data.pdfEvidence,
+            limitations: data.limitations,
+          }
+        : {
+            id: `pdf-${Date.now()}`,
+            scientificName: data.scientificName || data.verificationResult,
+            popularName:
+              data.popularName || 'Não disponível no banco de dados de PDFs do aplicativo',
+            family: data.family || 'Não disponível no banco de dados de PDFs do aplicativo',
+            genus: data.genus || 'Não disponível no banco de dados de PDFs do aplicativo',
+            plantType: data.plantType || 'Não disponível no banco de dados de PDFs do aplicativo',
+            origin: data.origin || 'Não disponível no banco de dados de PDFs do aplicativo',
+            environment:
+              data.environment || 'Não disponível no banco de dados de PDFs do aplicativo',
+            reproduction:
+              data.reproduction || 'Não disponível no banco de dados de PDFs do aplicativo',
+            height: data.height || 'Não disponível no banco de dados de PDFs do aplicativo',
+            leaves: data.leaves || 'Não disponível no banco de dados de PDFs do aplicativo',
+            flowers: data.flowers || 'Não disponível no banco de dados de PDFs do aplicativo',
+            flowering: data.flowering || 'Não disponível no banco de dados de PDFs do aplicativo',
+            fruits: data.fruits || 'Não disponível no banco de dados de PDFs do aplicativo',
+            seeds: data.seeds || 'Não disponível no banco de dados de PDFs do aplicativo',
+            seedTable: data.seedTable,
+            summary: data.summary,
+            images: officialImages,
+            databaseSource: data.databaseSource || 'Banco de PDFs de Referência',
+            foundInArboretum: true,
+            expandedToHerbaria: false,
+            materialType: data.analyzedPart || data.materialType || 'Semente',
+            verificationResult: data.verificationResult || data.scientificName,
+            catalogStatus: 'Catalogado',
+            analyzedPart: data.analyzedPart || data.materialType || 'Semente',
+            confidence: data.confidence || 'Alta',
+            pdfEvidence: data.pdfEvidence,
+            limitations: data.limitations,
+          };
+
+      const galleryThumb = await compressImageToDataUrl(compressedDataUrl, 720, 0.78);
+      onSpeciesIdentified(resolvedSpecies, galleryThumb);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Erro de conexão ao verificar a amostra. Verifique sua internet.';
+      setErrorMsg(msg);
+    } finally {
+      window.clearTimeout(phaseTimer);
+      setIsAnalyzing(false);
+      setAnalysisPhase('');
+    }
+  };
+
+  const handleCapturePhoto = () => {
+    if (isAnalyzing) return;
+
+    // If live stream is active and has decoded frames, capture straight from viewfinder
+    if (cameraReady && videoRef.current && videoRef.current.readyState >= 2) {
+      const video = videoRef.current;
+      const width = video.videoWidth || video.clientWidth || 1080;
+      const height = video.videoHeight || video.clientHeight || 1080;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        cameraInputRef.current?.click();
+        return;
+      }
+      ctx.drawImage(video, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      setCameraFlash(true);
+      window.setTimeout(() => setCameraFlash(false), 180);
+      stopCamera();
+      setCapturedImage(dataUrl);
+      void runIdentification(dataUrl);
+      return;
+    }
+
+    // Fallback: open native device camera (mobile rear camera / system capture picker)
+    cameraInputRef.current?.click();
+  };
+
+  const handleRetryCamera = () => {
+    if (isRequestingCamera || isAnalyzing) return;
+    setErrorMsg(null);
+    void startCamera(facingMode);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        stopCamera();
+        setCapturedImage(reader.result);
+        void runIdentification(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setErrorMsg('Não foi possível ler a imagem selecionada. Tente novamente.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRetake = () => {
+    setCapturedImage(null);
+    setErrorMsg(null);
+    setVerificationReport(null);
+    resetExternalSearchState();
+    setPhotoGuideOpen(true);
+  };
+
+  const loadJabotSession = async () => {
+    setLoadingJabotSession(true);
+    setJabotSessionError(null);
+    setJabotCaptchaCode('');
+    try {
+      const res = await fetch('/api/jabot-fabaceae/session', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+      });
+      const data = (await res.json()) as JabotSessionInfo & { error?: string };
+      if (!res.ok || !data.captchaDataUrl) {
+        throw new Error(
+          data.error || 'Não foi possível carregar o código de verificação do portal Jabot.'
+        );
+      }
+      setJabotSession({
+        sessionId: data.sessionId,
+        captchaDataUrl: data.captchaDataUrl,
+        genera: Array.isArray(data.genera) ? data.genera : [],
+      });
+    } catch (err: unknown) {
+      setJabotSessionError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar o código de verificação do portal Jabot agora.'
+      );
+    } finally {
+      setLoadingJabotSession(false);
+    }
+  };
+
+  const handleRequestExternalIdentification = () => {
+    const nextOpen = !externalPanelOpen;
+    setExternalPanelOpen(nextOpen);
+    if (nextOpen && !jabotSession && !loadingJabotSession) {
+      // Pre-fill candidate genus/species if AI suggested one
+      const candidate = verificationReport?.fabaceaeFallback?.candidateSpecies?.trim();
+      if (candidate && !jabotGenus) {
+        const parts = candidate.split(/\s+/);
+        if (parts[0]) setJabotGenus(parts[0]);
+        if (parts[1]) setJabotSpecies(parts[1]);
+      }
+      void loadJabotSession();
+    }
+  };
+
+  const handleQueryJabot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = jabotCaptchaCode.trim();
+    if (!code) {
+      setJabotQueryError('Digite o código de verificação exatamente como mostrado na imagem.');
+      return;
+    }
+    setQueryingJabot(true);
+    setJabotQueryError(null);
+    try {
+      const res = await fetch('/api/jabot-fabaceae/query', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sessionId: jabotSession?.sessionId || '',
+          captchaCode: code,
+          genus: jabotGenus.trim(),
+          species: jabotSpecies.trim(),
+          withImageOnly: jabotWithImageOnly,
+          structure: selectedStructure,
+        }),
+      });
+      const data = (await res.json()) as {
+        specimens?: JabotSpecimenRecord[];
+        captchaError?: string;
+        nextSessionId?: string;
+        nextCaptchaDataUrl?: string;
+        refloraRecord?: FabaceaeLiveRecord | null;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Falha ao consultar o portal Jabot / Programa Arboretum.');
+      }
+      setJabotQueriedOnce(true);
+      setJabotResults(Array.isArray(data.specimens) ? data.specimens : []);
+      setJabotRefloraRecord(data.refloraRecord || null);
+      if (data.captchaError) {
+        setJabotQueryError(data.captchaError);
+      }
+      if (data.nextSessionId && data.nextCaptchaDataUrl) {
+        setJabotSession((prev) => ({
+          sessionId: data.nextSessionId!,
+          captchaDataUrl: data.nextCaptchaDataUrl!,
+          genera: prev?.genera || [],
+        }));
+      }
+      setJabotCaptchaCode('');
+    } catch (err: unknown) {
+      setJabotQueryError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao consultar o portal Programa Arboretum / Jabot.'
+      );
+    } finally {
+      setQueryingJabot(false);
+    }
+  };
+
+  const handleLiveFabaceaeSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = fabaceaeQuery.trim();
+    if (q.length < 3 || searchingFabaceae) return;
+    setSearchingFabaceae(true);
+    setCustomFabaceaeResult(null);
+    try {
+      const res = await fetch(`/api/fabaceae-search?q=${encodeURIComponent(q)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      const data = (await res.json()) as { record?: FabaceaeLiveRecord | null };
+      setCustomFabaceaeResult({ searched: q, record: data.record || null });
+    } catch {
+      setCustomFabaceaeResult({ searched: q, record: null });
+    } finally {
+      setSearchingFabaceae(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 sm:px-6 pt-safe pb-28">
+      {/* Compact Brand Header Card (Page 6) */}
+      <header className="mt-2 rounded-[26px] bg-[#1C201B]/95 border-2 border-[#5E4533] px-5 py-4 flex items-center justify-center relative shadow-md">
+        <BrandLogo compact centered />
+        {!capturedImage && cameraReady && (
+          <button
+            type="button"
+            onClick={() =>
+              setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'))
+            }
+            className="absolute right-3 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] rounded-xl bg-[#281E17] border border-[#5E4533] text-[#F7F6F2] flex items-center justify-center hover:border-[#5BC13B] cursor-pointer"
+            aria-label="Virar câmera"
+          >
+            <SwitchCamera className="w-4 h-4 text-[#5BC13B]" />
+          </button>
+        )}
+      </header>
+
+      {/* Short Top Instruction + Ideal A4 Top-Down Cue */}
+      <div className="mt-4 text-center max-w-md mx-auto space-y-1">
+        <p className="font-display text-xs sm:text-sm font-extrabold tracking-[0.06em] text-[#F7F6F2] uppercase leading-snug text-balance drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+          Tire uma foto da sua semente, folha ou flor para que possamos te ajudar a identificar
+        </p>
+        <p className="text-[11px] sm:text-xs font-semibold text-[#8CE05F] leading-snug">
+          Padrão recomendado: coloque sobre uma folha A4 branca limpa e tire a foto de cima (visão superior).
+        </p>
+      </div>
+
+      {/* Square Rounded Viewfinder with Earth-Brown Corner Brackets (PDF Page 6) */}
+      <div className="mt-4 mx-auto max-w-[360px]">
+        <div className="relative overflow-hidden rounded-[28px] bg-[#1C201B]/95 border-2 border-[#5E4533] aspect-square flex items-center justify-center shadow-xl">
+          {/* 4 Earth-Brown Corner Brackets */}
+          <div className="pointer-events-none absolute inset-4 z-20" aria-hidden="true">
+            <span className="absolute top-0 left-0 w-10 h-10 border-t-[5px] border-l-[5px] border-[#B48A67] rounded-tl-2xl" />
+            <span className="absolute top-0 right-0 w-10 h-10 border-t-[5px] border-r-[5px] border-[#B48A67] rounded-tr-2xl" />
+            <span className="absolute bottom-0 left-0 w-10 h-10 border-b-[5px] border-l-[5px] border-[#B48A67] rounded-bl-2xl" />
+            <span className="absolute bottom-0 right-0 w-10 h-10 border-b-[5px] border-r-[5px] border-[#B48A67] rounded-br-2xl" />
+          </div>
+
+          {!capturedImage ? (
+            <>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`w-full h-full object-cover ${
+                  cameraReady ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+
+              {cameraFlash && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-30 bg-white/80 transition-opacity"
+                  aria-hidden="true"
+                />
+              )}
+
+              {/* Central Capture Trigger Overlay when camera is ready */}
+              {cameraReady && !isAnalyzing && (
+                <button
+                  type="button"
+                  onClick={handleCapturePhoto}
+                  className="absolute bottom-5 z-20 w-16 h-16 rounded-full bg-[#2A2018]/90 hover:bg-[#255A23] border-[3px] border-[#9C7657] hover:border-[#55B237] flex flex-col items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+                  aria-label="Capturar foto"
+                >
+                  <CameraLeafIcon className="w-8 h-7" />
+                </button>
+              )}
+
+              {/* Standby / Camera Unavailable State with PDF Central Camera-Leaf Circle */}
+              {!cameraReady && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-[#1A1D19]">
+                  <button
+                    type="button"
+                    onClick={handleCapturePhoto}
+                    disabled={isAnalyzing}
+                    className="w-28 h-28 rounded-full bg-[#2A2018] hover:bg-[#35281E] border-2 border-[#8F6B4E] hover:border-[#55B237] flex flex-col items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+                    aria-label="Tirar foto para escanear"
+                  >
+                    {isRequestingCamera ? (
+                      <Loader2 className="w-9 h-9 text-[#55B237] animate-spin" />
+                    ) : (
+                      <CameraLeafIcon className="w-12 h-10" />
+                    )}
+                    <span className="mt-1 font-display text-[10px] font-bold tracking-[0.08em] text-[#F4F3EE] uppercase">
+                      {isRequestingCamera ? 'Abrindo' : 'Escanear'}
+                    </span>
+                  </button>
+
+                  <p className="mt-4 text-xs text-[#D5CBBF] max-w-[245px] leading-relaxed">
+                    {isRequestingCamera
+                      ? 'Solicitando acesso à câmera do dispositivo...'
+                      : cameraError || 'Toque em "Tirar foto" ou ative a câmera ao vivo.'}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleRetryCamera}
+                    disabled={isRequestingCamera || isAnalyzing}
+                    className="mt-3 inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#221B15] border border-[#5E4533] text-[#F4F3EE] text-xs font-semibold hover:border-[#55B237] hover:bg-[#2B221A] disabled:opacity-60 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 text-[#55B237] ${
+                        isRequestingCamera ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>{isRequestingCamera ? 'Ativando câmera...' : 'Tentar câmera'}</span>
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <img
+                src={capturedImage}
+                alt="Imagem capturada para verificação"
+                className="w-full h-full object-cover"
+              />
+              {isAnalyzing && (
+                <div className="absolute inset-0 z-30 bg-[#111311]/82 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center">
+                  <Loader2 className="w-10 h-10 text-[#55B237] animate-spin mb-3" />
+                  <p className="font-display font-bold text-base text-[#F4F3EE]">
+                    Verificando nos PDFs de referência...
+                  </p>
+                  <p className="mt-1.5 text-xs text-[#D5CBBF] max-w-xs leading-relaxed">
+                    {analysisPhase}
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Action Buttons directly under Viewfinder */}
+        <div className="mt-4 flex items-center gap-2.5">
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFileUpload}
+            className="hidden"
+            aria-label="Tirar foto com a câmera do aparelho"
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileUpload}
+            className="hidden"
+            aria-label="Enviar foto da galeria"
+          />
+
+          {!capturedImage ? (
+            <>
+              <button
+                type="button"
+                onClick={handleCapturePhoto}
+                disabled={isAnalyzing}
+                className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-40 disabled:cursor-not-allowed text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer shadow-md"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Tirar foto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isAnalyzing}
+                className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#221B15] border border-[#433326] hover:border-[#55B237] text-[#F4F3EE] font-display font-bold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <ImagePlus className="w-4 h-4 text-[#55B237]" />
+                <span>Enviar foto</span>
+              </button>
+            </>
+          ) : (
+            !isAnalyzing && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleRetake}
+                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Nova foto</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#221B15] border border-[#433326] hover:border-[#55B237] text-[#F4F3EE] font-display font-bold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4 text-[#55B237]" />
+                  <span>Enviar outra</span>
+                </button>
+              </>
+            )
+          )}
+        </div>
+
+        {/* Guia de Fotografia Ideal — Aba Escanear */}
+        <section
+          aria-label="Instruções de fotografia na aba Escanear"
+          className="mt-4 rounded-2xl bg-[#1C201B]/95 border border-[#4E6B47] overflow-hidden shadow-md"
+        >
+          <button
+            type="button"
+            onClick={() => setPhotoGuideOpen((prev) => !prev)}
+            aria-expanded={photoGuideOpen}
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#232A22] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 font-display text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#8CE05F]">
+              <Camera className="w-3.5 h-3.5 shrink-0" />
+              <span>Como tirar a foto ideal (Folha A4 + foto de cima)</span>
+            </span>
+            {photoGuideOpen ? (
+              <ChevronUp className="w-4 h-4 text-[#8CE05F] shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[#8CE05F] shrink-0" />
+            )}
+          </button>
+
+          {photoGuideOpen && (
+            <div className="px-3.5 pb-3.5 pt-1 border-t border-[#2D3C2A] space-y-2 text-[11px] leading-relaxed text-[#E2D8CA]">
+              <div className="flex items-start gap-2.5">
+                <FileText className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#F7F6F2]">1. Fundo limpo em folha A4:</strong> coloque a semente sobre uma{' '}
+                  <strong className="text-[#8CE05F]">folha de papel A4 branca e lisa</strong>, sem sujeira, rabiscos ou objetos ao redor, para garantir alto contraste do contorno.
+                </p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Camera className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#F7F6F2]">2. Foto de cima (visão de cima):</strong> posicione a câmera diretamente acima, paralela à folha A4, capturando formato, proporção e bordas sem distorção (faça foto de perfil apenas se precisar confirmar espessura).
+                </p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Sun className="w-3.5 h-3.5 text-[#F6D086] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#F7F6F2]">3. Foco, nitidez e iluminação:</strong> mantenha a câmera firme e bem focada, com luz natural difusa ou uniforme e sem sombras duras da mão ou do celular sobre a folha A4.
+                </p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Crosshair className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#F7F6F2]">4. Enquadramento e separação:</strong> centralize a amostra sem cortar pontas e separe a semente de asas, endocarpos, vagens, folhas ou outras sementes misturadas.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Structured erro de verificação + Etapa 2 FABACEAE Fallback Report Card */}
+        {verificationReport && (
+          <section
+            role="status"
+            aria-label="Resultado da verificação no banco principal e fallback FABACEAE"
+            className="mt-4 rounded-2xl bg-[#261613]/95 border-2 border-[#8B3A2B] p-4 space-y-3.5 shadow-lg"
+          >
+            <div className="flex items-center gap-2 pb-2 border-b border-[#5E2A20]">
+              <AlertCircle className="w-5 h-5 text-[#F8B4AD] shrink-0" />
+              <h2 className="font-display text-xs font-extrabold tracking-[0.08em] text-[#F8B4AD] uppercase">
+                Verificação concluída — Não catalogado
+              </h2>
+            </div>
+
+            <dl className="space-y-2 text-xs leading-relaxed">
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">Resultado / Espécie:</dt>
+                <dd className="text-[#F8B4AD] font-semibold">
+                  {verificationReport.verificationResult}
+                  {verificationReport.fabaceaeFallback?.candidateSpecies && (
+                    <span className="ml-1.5 text-[#F6D086] font-normal">
+                      (hipótese em FABACEAE para verificação:{' '}
+                      <em className="italic">
+                        {verificationReport.fabaceaeFallback.candidateSpecies}
+                      </em>
+                      )
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">Status de catalogação e abas:</dt>
+                <dd className="text-[#F4F3EE] font-semibold">
+                  {verificationReport.catalogStatus}{' '}
+                  <span className="font-normal text-[#E2D8CA]/85">
+                    (não adicionado à Minha Galeria)
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">Parte(s) analisada(s):</dt>
+                <dd className="text-[#E2D8CA]">{verificationReport.analyzedPart}</dd>
+              </div>
+            </dl>
+
+            {/* Ação / Botão Principal de Etapa 2 — Visível imediatamente no topo do resultado */}
+            <div className="rounded-2xl bg-[#162217] border-2 border-[#4EA832] p-3.5 space-y-3">
+              <div className="space-y-1">
+                <p className="font-display text-[11px] font-extrabold tracking-[0.06em] text-[#8CE05F] uppercase">
+                  Não encontrou esta semente, folha ou flor no Banco de Dados?
+                </p>
+                <p className="text-[11px] text-[#DCE6DA] leading-relaxed">
+                  Solicite a busca filtrada por <strong>Família = FABACEAE</strong> nos sites autorizados (Programa Arboretum / Jabot, speciesLink / ++speciesLink network e Reflora / Flora e Funga do Brasil).
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRequestExternalIdentification}
+                aria-expanded={externalPanelOpen}
+                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] flex items-center justify-between gap-2 shadow-md active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 text-left">
+                  <Globe className="w-4 h-4 shrink-0" />
+                  <span>Pedir identificação nos sites autorizados (FABACEAE)</span>
+                </span>
+                {externalPanelOpen ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" />
+                )}
+              </button>
+
+              {/* Painel Interativo Etapa 2 — Aberto ao acionar o botão */}
+              {externalPanelOpen && (
+                <div className="pt-2.5 border-t border-[#2E542B] space-y-3.5">
+                  {/* Seletor de estrutura observada na foto */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-[#EFE6D9]">
+                      1. Estrutura visível na foto para comparar em FABACEAE:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          'Semente',
+                          'Folha',
+                          'Flor',
+                          'Fruto / Vagem',
+                          'Casca / Ramo',
+                        ] as const
+                      ).map((part) => (
+                        <button
+                          key={part}
+                          type="button"
+                          onClick={() => setSelectedStructure(part)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                            selectedStructure === part
+                              ? 'bg-[#4EA832] text-[#111311] border-[#6BD148]'
+                              : 'bg-[#121913] text-[#DCE6DA] border-[#335330] hover:border-[#6BD148]'
+                          }`}
+                        >
+                          {part}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Consulta Ao Vivo no Programa Arboretum / Jabot (arbo.jbrj.gov.br) com Código de Verificação */}
+                  <div className="rounded-xl bg-[#111812] border border-[#3B6435] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-xs font-extrabold text-[#8CE05F]">
+                          2. Consultar Programa Arboretum / Jabot (arbo.jbrj.gov.br)
+                        </h3>
+                        <p className="text-[10px] text-[#C8D4C5]">
+                          Filtro obrigatório aplicado: <strong>Família = FABACEAE</strong> · Comparando:{' '}
+                          <strong>{selectedStructure}</strong>
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.04em] bg-[#255A23] text-[#F4F3EE] px-2 py-0.5 rounded-md shrink-0">
+                        FABACEAE
+                      </span>
+                    </div>
+
+                    <form onSubmit={(e) => void handleQueryJabot(e)} className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-[0.05em] text-[#D5CBBF] mb-1">
+                            Gênero em FABACEAE (opcional)
+                          </label>
+                          <input
+                            type="text"
+                            list="jabot-fabaceae-genera"
+                            value={jabotGenus}
+                            onChange={(e) => setJabotGenus(e.target.value)}
+                            placeholder="Ex.: Inga, Abarema, Hymenaea..."
+                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-[#1A211B] border border-[#3B6435] text-xs text-[#F7F6F2] placeholder:text-[#B8AEA0]/60 focus:border-[#6BD148] focus:outline-none"
+                          />
+                          {jabotSession && jabotSession.genera.length > 0 && (
+                            <datalist id="jabot-fabaceae-genera">
+                              {jabotSession.genera.map((g) => (
+                                <option key={g} value={g} />
+                              ))}
+                            </datalist>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-[0.05em] text-[#D5CBBF] mb-1">
+                            Epíteto / Espécie (opcional)
+                          </label>
+                          <input
+                            type="text"
+                            value={jabotSpecies}
+                            onChange={(e) => setJabotSpecies(e.target.value)}
+                            placeholder="Ex.: cochliacarpos, capitata..."
+                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-[#1A211B] border border-[#3B6435] text-xs text-[#F7F6F2] placeholder:text-[#B8AEA0]/60 focus:border-[#6BD148] focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-2 text-[11px] text-[#DCE6DA] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={jabotWithImageOnly}
+                          onChange={(e) => setJabotWithImageOnly(e.target.checked)}
+                          className="accent-[#4EA832] w-3.5 h-3.5"
+                        />
+                        <span>Apenas registros com imagem (exsicatas/fotos)</span>
+                      </label>
+
+                      {/* Código de Verificação Real do Portal Jabot */}
+                      <div className="rounded-lg bg-[#182119] border border-[#466E40] p-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-[#F6D086]">
+                            Digite o código (*) — Verificação oficial Jabot:
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void loadJabotSession()}
+                            disabled={loadingJabotSession}
+                            className="text-[10px] font-bold text-[#8CE05F] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`w-3 h-3 ${loadingJabotSession ? 'animate-spin' : ''}`}
+                            />
+                            <span>Novo código</span>
+                          </button>
+                        </div>
+
+                        {loadingJabotSession ? (
+                          <div className="flex items-center gap-2 py-2 text-[11px] text-[#DCE6DA]">
+                            <Loader2 className="w-4 h-4 text-[#55B237] animate-spin" />
+                            <span>Carregando código de verificação ao vivo de arbo.jbrj.gov.br...</span>
+                          </div>
+                        ) : jabotSessionError ? (
+                          <p className="text-[11px] text-[#F8B4AD]">{jabotSessionError}</p>
+                        ) : jabotSession?.captchaDataUrl ? (
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <img
+                              src={jabotSession.captchaDataUrl}
+                              alt="Código de verificação do portal Programa Arboretum / Jabot"
+                              className="h-11 w-auto rounded-md bg-white px-1.5 py-1 border border-[#5E4533] self-start"
+                            />
+                            <input
+                              type="text"
+                              value={jabotCaptchaCode}
+                              onChange={(e) => setJabotCaptchaCode(e.target.value)}
+                              placeholder="Digite o código exatamente como na imagem"
+                              aria-label="Digite o código de verificação do Jabot"
+                              required
+                              autoComplete="off"
+                              className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#111512] border border-[#5E4533] text-xs text-[#F7F6F2] placeholder:text-[#B8AEA0]/65 focus:border-[#6BD148] focus:outline-none"
+                            />
+                          </div>
+                        ) : null}
+
+                        <button
+                          type="submit"
+                          disabled={queryingJabot || loadingJabotSession || !jabotCaptchaCode.trim()}
+                          className="w-full min-h-[42px] px-4 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-45 text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          {queryingJabot ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Consultando arbo.jbrj.gov.br (FABACEAE)...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Search className="w-4 h-4" />
+                              <span>Consultar no Jabot (Família FABACEAE)</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </form>
+
+                    {jabotQueryError && (
+                      <p className="text-[11px] text-[#F8B4AD] bg-[#2D1714] border border-[#7A352A] rounded-lg px-2.5 py-2">
+                        {jabotQueryError}
+                      </p>
+                    )}
+
+                    {/* Resultados Reais Retornados do Programa Arboretum / Jabot */}
+                    {jabotQueriedOnce && (
+                      <div className="space-y-2 pt-1">
+                        <p className="text-[11px] font-bold text-[#8CE05F]">
+                          {jabotResults.length > 0
+                            ? `${jabotResults.length} registro(s) reais retornados do Jabot / Programa Arboretum (FABACEAE):`
+                            : 'Nenhum espécime encontrado com esses filtros em FABACEAE no Jabot. Tente deixar o gênero/espécie em branco ou ajustar o nome.'}
+                        </p>
+
+                        {jabotRefloraRecord && (
+                          <div className="rounded-lg bg-[#152418] border border-[#4EA832]/70 p-2.5 text-[11px] space-y-1">
+                            <p className="font-bold text-[#8CE05F]">
+                              Dados oficiais no Reflora / Flora e Funga do Brasil —{' '}
+                              <em className="italic">{jabotRefloraRecord.scientificName}</em>
+                            </p>
+                            <p className="text-[#E2D8CA]">
+                              <strong>Origem:</strong> {jabotRefloraRecord.origin}
+                            </p>
+                            <p className="text-[#E2D8CA]">
+                              <strong>Ambiente:</strong> {jabotRefloraRecord.environment}
+                            </p>
+                          </div>
+                        )}
+
+                        {jabotResults.length > 0 && (
+                          <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                            {jabotResults.map((spec) => (
+                              <div
+                                key={`${spec.tombo}-${spec.barcode}`}
+                                className="rounded-xl bg-[#171E18] border border-[#32512F] p-2.5 flex gap-2.5 items-start"
+                              >
+                                {spec.imageUrl && (
+                                  <a
+                                    href={spec.viewerUrl || spec.imageUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-16 h-20 rounded-lg overflow-hidden bg-[#0E120F] border border-[#3B6435] shrink-0 block"
+                                    title="Abrir imagem em alta resolução no Jabot"
+                                  >
+                                    <img
+                                      src={spec.imageUrl}
+                                      alt={`${spec.scientificName} (${spec.tombo})`}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </a>
+                                )}
+                                <div className="min-w-0 flex-1 text-[11px] space-y-1">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <p className="font-bold italic text-[#8CE05F] leading-snug">
+                                      {spec.scientificName}
+                                    </p>
+                                    <span className="text-[10px] font-bold text-[#EFE6D9] bg-[#253B24] px-1.5 py-0.5 rounded shrink-0">
+                                      {spec.tombo}
+                                    </span>
+                                  </div>
+                                  {spec.locality && (
+                                    <p className="text-[#E2D8CA] leading-snug">
+                                      <strong>Procedência:</strong> {spec.locality}
+                                    </p>
+                                  )}
+                                  {spec.observations && (
+                                    <p className="text-[#D5CBBF] leading-snug">
+                                      <strong>Ambiente / Obs.:</strong> {spec.observations}
+                                    </p>
+                                  )}
+                                  {spec.determiner && (
+                                    <p className="text-[#B8AEA0] text-[10px]">
+                                      Det.: {spec.determiner}
+                                    </p>
+                                  )}
+                                  <div className="flex flex-wrap gap-2 pt-0.5 text-[10px] font-semibold">
+                                    {spec.viewerUrl && (
+                                      <a
+                                        href={spec.viewerUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[#6BD148] hover:underline inline-flex items-center gap-0.5"
+                                      >
+                                        <span>Ver foto HD</span>
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                    {spec.fichaUrl && (
+                                      <a
+                                        href={spec.fichaUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[#F6D086] hover:underline inline-flex items-center gap-0.5"
+                                      >
+                                        <span>Ficha Jabot</span>
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                    {spec.refloraUrl && (
+                                      <a
+                                        href={spec.refloraUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[#8CE05F] hover:underline inline-flex items-center gap-0.5"
+                                      >
+                                        <span>Reflora</span>
+                                        <ExternalLink className="w-2.5 h-2.5" />
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Consulta Ao Vivo no Reflora / Flora e Funga do Brasil (FABACEAE) */}
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold text-[#EFE6D9]">
+                      3. Buscar espécie de FABACEAE no Reflora / Flora e Funga do Brasil:
+                    </p>
+                    <form
+                      onSubmit={(e) => void handleLiveFabaceaeSearch(e)}
+                      className="flex items-center gap-2"
+                    >
+                      <div className="relative flex-1">
+                        <Search className="w-3.5 h-3.5 text-[#D5CBBF]/70 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={fabaceaeQuery}
+                          onChange={(e) => setFabaceaeQuery(e.target.value)}
+                          placeholder="Ex.: Hymenaea courbaril, Inga edulis..."
+                          aria-label="Pesquisar espécie na família Fabaceae no Reflora"
+                          className="w-full min-h-[40px] pl-8 pr-3 rounded-xl bg-[#141714] border border-[#3B6435] text-xs text-[#F7F6F2] placeholder:text-[#D5CBBF]/55 focus:border-[#6BD148] focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={searchingFabaceae || fabaceaeQuery.trim().length < 3}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-45 text-[#111311] font-display font-extrabold text-[11px] uppercase tracking-[0.04em] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {searchingFabaceae ? 'Buscando...' : 'Buscar'}
+                      </button>
+                    </form>
+
+                    {customFabaceaeResult && (
+                      <div className="rounded-xl bg-[#142015] border border-[#4EA832] p-3 text-[11px] space-y-1">
+                        {customFabaceaeResult.record ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-bold italic text-[#8CE05F]">
+                                {customFabaceaeResult.record.scientificName}
+                              </p>
+                              <a
+                                href={customFabaceaeResult.record.referenceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[#6BD148] hover:underline inline-flex items-center gap-1 shrink-0 font-semibold"
+                              >
+                                <span>Abrir ficha</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                            {customFabaceaeResult.record.popularNames.length > 0 && (
+                              <p className="text-[#EFE6D9]">
+                                <strong>Nomes populares:</strong>{' '}
+                                {customFabaceaeResult.record.popularNames.join(', ')}
+                              </p>
+                            )}
+                            <p className="text-[#E2D8CA]">
+                              <strong>Origem:</strong> {customFabaceaeResult.record.origin}
+                            </p>
+                            <p className="text-[#E2D8CA]">
+                              <strong>Ambiente:</strong> {customFabaceaeResult.record.environment}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-[#E2D8CA]">
+                            Nenhum registro exato encontrado na família FABACEAE para “
+                            {customFabaceaeResult.searched}” no Reflora / JBRJ. Tente pelo nome científico completo.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Links Diretos dos 3 Sites Autorizados (FABACEAE) */}
+                  {verificationReport.fabaceaeFallback && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold text-[#EFE6D9]">
+                        4. Acesso direto aos sites autorizados (filtrar Família = FABACEAE):
+                      </p>
+                      <div className="space-y-2">
+                        {verificationReport.fabaceaeFallback.portals.map((portal) => (
+                          <div
+                            key={portal.url}
+                            className="rounded-xl bg-[#181B17] border border-[#3B6435] p-3 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <a
+                                href={portal.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-display text-xs font-bold text-[#6BD148] hover:text-[#8CE05F] inline-flex items-center gap-1.5 underline underline-offset-2"
+                              >
+                                <span>{portal.name}</span>
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                              </a>
+                              <span className="text-[10px] font-bold tracking-[0.05em] uppercase text-[#EFE6D9] bg-[#255A23] px-2 py-0.5 rounded-md shrink-0">
+                                Família: {portal.filterFamily}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#D5CBBF] leading-snug">
+                              {portal.stepByStep}
+                            </p>
+                            <p className="text-[10px] text-[#B8AEA0] leading-snug">
+                              {portal.statusNote}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Tabela Unificada de Características da Semente / Ficha (mesma estrutura de 8 linhas) */}
+            {verificationReport.seedTable && (
+              <div>
+                <h3 className="font-display text-[11px] font-extrabold tracking-[0.07em] text-[#F6D086] uppercase mb-1.5">
+                  Tabela de características da semente / ficha
+                </h3>
+                <div className="rounded-xl overflow-hidden border border-[#5E2A20] divide-y divide-[#3F201A]">
+                  {[
+                    { label: 'Origem', value: verificationReport.seedTable.origin },
+                    { label: 'Ambiente', value: verificationReport.seedTable.environment },
+                    {
+                      label: 'Formato / Contorno',
+                      value: verificationReport.seedTable.shapeContour,
+                    },
+                    { label: 'Proporção', value: verificationReport.seedTable.proportion },
+                    {
+                      label: 'Espessura / Ângulo',
+                      value: verificationReport.seedTable.thicknessAngle,
+                    },
+                    { label: 'Cor', value: verificationReport.seedTable.color },
+                    {
+                      label: 'Brilho / Textura',
+                      value: verificationReport.seedTable.glossTexture,
+                    },
+                    {
+                      label: 'Estruturas associadas',
+                      value: verificationReport.seedTable.associatedStructures,
+                    },
+                  ].map((row) => (
+                    <div key={row.label} className="grid grid-cols-12 text-[11px] leading-snug">
+                      <div className="col-span-5 bg-[#3A1E18] px-2.5 py-1.5 font-semibold text-[#EFE6D9] flex items-center">
+                        {row.label}
+                      </div>
+                      <div className="col-span-7 bg-[#1A110F] px-2.5 py-1.5 text-[#E2D8CA] flex items-center">
+                        {row.value || 'Não consta na base consultada'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <dl className="space-y-2 text-xs leading-relaxed">
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">Análise e comparação:</dt>
+                <dd className="text-[#E2D8CA]">{verificationReport.pdfEvidence}</dd>
+              </div>
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">
+                  Observações e guia de foto na aba &ldquo;Escanear&rdquo;:
+                </dt>
+                <dd className="text-[#E2D8CA]/90 space-y-1">
+                  <p>{verificationReport.limitations}</p>
+                  <p className="text-[#8CE05F]">
+                    Padrão recomendado para nova foto: fundo limpo (de preferência com a semente em cima de uma folha A4 branca/lisa), foto tirada de cima (visão superior), bem focada, com luz uniforme e estruturas separadas.
+                  </p>
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        {/* Network Error Alert (never shows AI quota/Settings > Secrets message) */}
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mt-4 rounded-2xl bg-[#272013] border border-[#8A6728] p-4 flex items-start gap-3"
+          >
+            <AlertCircle className="w-5 h-5 text-[#F6D086] shrink-0 mt-0.5" />
+            <div className="text-xs leading-relaxed">
+              <p className="font-semibold text-[#F7F6F2]">
+                Não foi possível enviar a imagem agora
+              </p>
+              <p className="mt-0.5 text-[#E5D7BE]">{errorMsg}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Bank + Authorized Fabaceae Fallback Notice */}
+      <div className="mt-5 text-center space-y-2 max-w-md mx-auto">
+        <p className="font-display text-xs sm:text-[13px] font-bold tracking-[0.05em] text-[#EAE1D5] uppercase leading-snug inline-flex items-center justify-center gap-1.5">
+          <FileText className="w-4 h-4 text-[#5BC13B] shrink-0" aria-hidden="true" />
+          <span>
+            {referencePdfCount === null
+              ? 'Etapa 1: Banco principal Fabaceae · Etapa 2: Portais autorizados.'
+              : `Banco principal ativo (${referenceSpeciesNames.length || 5} espécies Fabaceae · ${referencePdfCount} PDFs com pranchas).`}
+          </span>
+        </p>
+        {referenceSpeciesNames.length > 0 && (
+          <p className="text-xs italic text-[#8CE05F] leading-snug">
+            Banco principal: {referenceSpeciesNames.join(' · ')}
+          </p>
+        )}
+        <p className="font-display text-[11px] sm:text-xs font-semibold tracking-[0.03em] text-[#D5CBBF]/85 leading-snug">
+          Catalogação apenas após envio de imagem e confirmação no banco principal; fora dele, acionamos a Etapa 2 nos portais autorizados de FABACEAE (Arboretum/Jabot, speciesLink e Reflora).
+        </p>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,36 @@
+{
+  "removedSpeciesIds": [],
+  "removedPlateUrlsBySpecies": {},
+  "addedPlatesBySpecies": {
+    "schizolobium-parahyba": [
+      {
+        "part": "Semente / Planta (Campo)",
+        "caption": "Semente / Planta (Campo) (Observação Botânica Verificada (GBIF))",
+        "url": "/assets/reference/custom/schizolobium-parahyba/ref_1795627524160_ia6a.jpg",
+        "filePath": "public/assets/reference/custom/schizolobium-parahyba/ref_1795627524160_ia6a.jpg",
+        "sendToVision": true,
+        "sourceUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/607330651/medium.jpg",
+        "contentHash": "1d0a69c149d816aa808149848fc5513a884f30bbe3ec3257df5efc6118992926"
+      },
+      {
+        "part": "Semente / Planta (Campo)",
+        "caption": "Semente / Planta (Campo) (Observação Botânica Verificada (GBIF))",
+        "url": "/assets/reference/custom/schizolobium-parahyba/ref_1795627524340_a0lr.jpg",
+        "filePath": "public/assets/reference/custom/schizolobium-parahyba/ref_1795627524340_a0lr.jpg",
+        "sendToVision": true,
+        "sourceUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/606363879/medium.jpg",
+        "contentHash": "ed1db13f6da41ec1ad41ba48f9901b0aae4e674f02a1aa379cc5fd0ef8d3224d"
+      },
+      {
+        "part": "Semente / Planta (Campo)",
+        "caption": "Semente / Planta (Campo) (Observação Botânica Verificada (GBIF))",
+        "url": "/assets/reference/custom/schizolobium-parahyba/ref_1795627524482_8d9q.jpg",
+        "filePath": "public/assets/reference/custom/schizolobium-parahyba/ref_1795627524482_8d9q.jpg",
+        "sendToVision": true,
+        "sourceUrl": "https://inaturalist-open-data.s3.amazonaws.com/photos/609425927/medium.jpg",
+        "contentHash": "3b8a2bfbc73414b0b807d0618b832eac9500e7e97f34748a00273e8f3d29bb16"
+      }
+    ]
+  },
+  "customSpecies": []
+}

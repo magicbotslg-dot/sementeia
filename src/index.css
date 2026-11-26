@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-logo: "Montserrat", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* PDF APP - SEMENTIA colors adapted richly to Dark Mode */
+  --color-canvas-green: #133617;
+  --color-canvas-green-top: #1D4E22;
+  --color-surface: #1A1F1B;
+  --color-surface-earth: #281E17;
+  --color-earth-wood: #4A3525;
+  --color-earth-border: #5E4533;
+  --color-earth-accent: #A07B5B;
+  --color-leaf: #4EA832;
+  --color-leaf-bright: #5BC13B;
+  --color-leaf-deep: #255D24;
+  --color-ink: #F7F6F2;
+  --color-ink-beige: #E2D8CA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #133617;
+    color: #F7F6F2;
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #5BC13B;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

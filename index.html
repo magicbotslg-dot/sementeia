@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SementIA — Identificador de Espécies da Hiléia Baiana</title>
+    <meta
+      name="description"
+      content="Identificador de Espécies da Hiléia Baiana — Aplicativo PWA para identificação e catalogação de sementes, folhas e flores com IA em parceria com o Programa Arboretum."
+    />
+    <meta property="og:title" content="SementIA — Identificador de Espécies da Hiléia Baiana" />
+    <meta
+      property="og:description"
+      content="Identifique e cataloge sementes, folhas e flores nativas da Hiléia Baiana com consulta prioritária ao Programa Arboretum e herbários digitais do Brasil."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#133617" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SementIA" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Montserrat:wght@600;700;800;900&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Montserrat:wght@600;700;800;900&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+  </head>
+  <body class="bg-[#133617] text-[#F7F6F2] antialiased selection:bg-[#4EA832]/40 selection:text-[#F7F6F2]">
+    <div id="root"></div>
+    <script>
+      (function () {
+        function escapeHtml(str) {
+          return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+        function showBootError(title, detail) {
+          if (window.__SEMENTIA_MOUNTED__) return;
+          var root = document.getElementById('root');
+          if (!root) return;
+          root.innerHTML =
+            '<div style="min-height:100vh;background:#133617;color:#F7F6F2;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,sans-serif;">' +
+            '<div style="width:100%;max-width:440px;background:#1C201B;border:2px solid #5E4533;border-radius:24px;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,0.45);">' +
+            '<h1 style="margin:0 0 8px;font-size:18px;font-weight:800;color:#F7F6F2;">' + escapeHtml(title) + '</h1>' +
+            '<p style="margin:0 0 14px;font-size:13px;color:#E2D8CA;line-height:1.5;">O aplicativo encontrou uma falha técnica durante a inicialização neste navegador.</p>' +
+            '<pre style="margin:0 0 16px;padding:12px;border-radius:12px;background:#121713;border:1px solid #3D2E22;color:#F5B8B8;font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;">' + escapeHtml(detail) + '</pre>' +
+            '<button type="button" onclick="window.__SEMENTIA_RESET_AND_RELOAD__ && window.__SEMENTIA_RESET_AND_RELOAD__()" style="width:100%;min-height:44px;border:none;border-radius:12px;background:#4EA832;color:#111311;font-weight:800;font-size:13px;cursor:pointer;">Limpar cache e recarregar SementIA</button>' +
+            '</div></div>';
+        }
+        window.__SEMENTIA_SHOW_BOOT_ERROR__ = showBootError;
+        window.__SEMENTIA_RESET_AND_RELOAD__ = function () {
+          try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                regs.forEach(function (r) { r.unregister(); });
+                window.location.reload();
+              }).catch(function () { window.location.reload(); });
+              return;
+            }
+          } catch (e) {}
+          window.location.reload();
+        };
+        window.addEventListener('error', function (event) {
+          if (window.__SEMENTIA_MOUNTED__) return;
+          var msg = (event && event.message) || 'Erro desconhecido ao carregar módulo JavaScript.';
+          var src = (event && event.filename) ? '\nArquivo: ' + event.filename + ':' + event.lineno + ':' + event.colno : '';
+          showBootError('Falha ao inicializar o SementIA', msg + src + '\nURL: ' + window.location.href);
+        });
+        window.addEventListener('unhandledrejection', function (event) {
+          if (window.__SEMENTIA_MOUNTED__) return;
+          var reason = event && event.reason;
+          var msg = (reason && (reason.stack || reason.message)) ? String(reason.stack || reason.message) : String(reason || 'Promise rejeitada na inicialização.');
+          showBootError('Falha ao inicializar o SementIA', msg + '\nURL: ' + window.location.href);
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
