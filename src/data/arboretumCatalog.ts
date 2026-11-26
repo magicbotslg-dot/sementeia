@@ -1,6 +1,6 @@
 import type { DatabaseSourceConfig, SpeciesRecord } from '../types/species';
 
-export const DEFAULT_ARBORETUM_WHATSAPP = '5573999000000';
+export const DEFAULT_ARBORETUM_WHATSAPP = '5573999558214';
 
 export const DEFAULT_DATABASE_SOURCES: DatabaseSourceConfig[] = [
   {

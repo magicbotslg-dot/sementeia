@@ -18,6 +18,7 @@ import {
   Trees,
   X,
 } from 'lucide-react';
+import { DEFAULT_ARBORETUM_WHATSAPP } from '../data/arboretumCatalog';
 import type { SpeciesRecord } from '../types/species';
 import {
   BotanicalImageFallback,
@@ -130,13 +131,20 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
     }
     if (locationNote.trim()) {
       lines.push(`Localidade: ${locationNote.trim()}`);
+      if (!coords) {
+        lines.push(`Mapa: https://maps.google.com/?q=${encodeURIComponent(locationNote.trim())}`);
+      }
     }
 
     return lines.join('\n');
   }, [species, coords, locationNote]);
 
   const whatsappUrl = useMemo(() => {
-    const digits = arboretumWhatsApp.replace(/\D/g, '') || '5573999000000';
+    const cleaned = arboretumWhatsApp.replace(/\D/g, '');
+    const digits =
+      !cleaned || cleaned === '5573999000000'
+        ? DEFAULT_ARBORETUM_WHATSAPP
+        : cleaned;
     return `https://wa.me/${digits}?text=${encodeURIComponent(whatsappMessage)}`;
   }, [arboretumWhatsApp, whatsappMessage]);
 

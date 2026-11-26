@@ -125,7 +125,11 @@ export function saveDatabaseSources(sources: DatabaseSourceConfig[]): void {
 
 export function loadArboretumWhatsApp(): string {
   try {
-    return localStorage.getItem(WHATSAPP_KEY) || DEFAULT_ARBORETUM_WHATSAPP;
+    const saved = localStorage.getItem(WHATSAPP_KEY)?.replace(/\D/g, '');
+    if (!saved || saved === '5573999000000') {
+      return DEFAULT_ARBORETUM_WHATSAPP;
+    }
+    return saved;
   } catch {
     return DEFAULT_ARBORETUM_WHATSAPP;
   }
