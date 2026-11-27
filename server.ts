@@ -29,8 +29,30 @@ import {
   removePlateFromDatabaseSpecies,
   removeSpeciesFromDatabase,
   restoreBuiltInDatabaseDefaults,
+  updateSpeciesInDatabase,
   type AddSpeciesPayload,
 } from './data/databaseRepository.ts';
+import {
+  addPersonalSpecies,
+  addPersonalSpeciesPlate,
+  authenticateAccount,
+  claimOwnerAccount,
+  deletePersonalGalleryEntry,
+  deletePersonalSpecies,
+  deletePersonalSpeciesPlate,
+  getAccountWorkspace,
+  getConfiguredOwnerEmail,
+  isOwnerConfigured,
+  isOwnerEnvPasswordConfigured,
+  registerStandardAccount,
+  revokeSessionToken,
+  savePersonalGalleryEntry,
+  updatePersonalSettings,
+  updatePersonalSpecies,
+  verifySessionToken,
+  type PersonalSpeciesPayload,
+  type PublicAccountInfo,
+} from './data/accountRepository.ts';
 import {
   downloadAndOptimizeTrustedImage,
   fetchTrustedImagesForMainSpecies,
@@ -49,17 +71,37 @@ if (!fs.existsSync(REFERENCE_PDF_DIR)) {
   fs.mkdirSync(REFERENCE_PDF_DIR, { recursive: true });
 }
 
-// Iframe/mobile-preview friendly headers and safe API CORS
+// Iframe/mobile-preview friendly headers and strict origin-checked API CORS (no wildcard on authenticated routes)
 app.use((req, res, next) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   if (req.path.startsWith('/api/')) {
     const origin = req.headers.origin;
     if (origin) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-    } else {
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      try {
+        const parsedOrigin = new URL(origin);
+        const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        const configuredAppOrigin = (() => {
+          try {
+            return process.env.APP_URL ? new URL(process.env.APP_URL).origin : '';
+          } catch {
+            return '';
+          }
+        })();
+        const isSameHost =
+          Boolean(forwardedHost) && parsedOrigin.host.toLowerCase() === forwardedHost;
+        const isConfiguredOrigin =
+          Boolean(configuredAppOrigin) && parsedOrigin.origin === configuredAppOrigin;
+        if (isSameHost || isConfiguredOrigin) {
+          res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Vary', 'Origin');
+        }
+      } catch {
+        // Ignore malformed origin header
+      }
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
@@ -234,7 +276,302 @@ app.get('/api/reference-pdfs', (_req, res) => {
   });
 });
 
-// === BANCO DE DADOS CENTRAL (Repositório Completo + Adicionar / Remover) ===
+// === SISTEMA DE CONTAS INDIVIDUAIS E PROTEÇÃO DO BANCO DE DADOS OFICIAL ===
+
+interface AuthenticatedRequest extends express.Request {
+  authAccount?: PublicAccountInfo;
+  authToken?: string;
+}
+
+function extractBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+function requireAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const token = extractBearerToken(req);
+  const account = verifySessionToken(__dirname, token);
+  if (!account || !token) {
+    res.status(401).json({
+      error: 'Faça login na sua conta individual para acessar ou salvar seus dados.',
+    });
+    return;
+  }
+  (req as AuthenticatedRequest).authAccount = account;
+  (req as AuthenticatedRequest).authToken = token;
+  next();
+}
+
+function requireOwner(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const token = extractBearerToken(req);
+  const account = verifySessionToken(__dirname, token);
+  if (!account || !token) {
+    res.status(401).json({
+      error: 'Autenticação necessária para esta operação.',
+    });
+    return;
+  }
+  if (account.role !== 'owner') {
+    res.status(403).json({
+      error:
+        'Ação bloqueada: apenas a conta do dono pode adicionar, editar ou remover itens do Banco de Dados Oficial. Use o seu Banco de Dados Pessoal.',
+    });
+    return;
+  }
+  (req as AuthenticatedRequest).authAccount = account;
+  (req as AuthenticatedRequest).authToken = token;
+  next();
+}
+
+app.get('/api/auth/status', (req, res) => {
+  const token = extractBearerToken(req);
+  const account = verifySessionToken(__dirname, token);
+  res.json({
+    authenticated: Boolean(account),
+    account,
+    ownerEmail: getConfiguredOwnerEmail(),
+    ownerConfigured: isOwnerConfigured(__dirname),
+    ownerManagedByEnv: isOwnerEnvPasswordConfigured(),
+  });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  try {
+    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const displayName =
+      typeof req.body?.displayName === 'string' ? req.body.displayName : username;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const result = registerStandardAccount(__dirname, {
+      username,
+      displayName,
+      password,
+    });
+    res.status(201).json(result);
+  } catch (err: unknown) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Não foi possível criar a conta.',
+    });
+  }
+});
+
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const result = authenticateAccount(__dirname, { username, password });
+    res.json(result);
+  } catch (err: unknown) {
+    res.status(401).json({
+      error: err instanceof Error ? err.message : 'Credenciais inválidas.',
+    });
+  }
+});
+
+app.post('/api/auth/claim-owner', (req, res) => {
+  try {
+    if (isOwnerConfigured(__dirname)) {
+      res.status(409).json({
+        error: 'A conta do dono já está configurada. Faça login em Acesso do Dono.',
+      });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const displayName =
+      typeof req.body?.displayName === 'string' ? req.body.displayName : undefined;
+    const result = claimOwnerAccount(__dirname, password, displayName);
+    res.status(201).json(result);
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível configurar a senha do dono.',
+    });
+  }
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const token = extractBearerToken(req);
+  if (token) {
+    revokeSessionToken(token);
+  }
+  res.json({ ok: true });
+});
+
+// === CAIXA INDIVIDUAL DO USUÁRIO (100% ISOLADA POR ACCOUNT ID) ===
+
+app.get('/api/account/workspace', requireAuth, (req, res) => {
+  const account = (req as AuthenticatedRequest).authAccount!;
+  const workspace = getAccountWorkspace(__dirname, account.accountId);
+  res.json({
+    account,
+    personalSpecies: workspace.personalSpecies,
+    gallery: workspace.gallery,
+    arboretumWhatsApp: workspace.arboretumWhatsApp,
+    databaseSources: workspace.databaseSources,
+  });
+});
+
+app.post('/api/account/species', requireAuth, (req, res) => {
+  try {
+    const account = (req as AuthenticatedRequest).authAccount!;
+    const payload = req.body as PersonalSpeciesPayload;
+    const species = addPersonalSpecies(__dirname, account.accountId, payload);
+    res.status(201).json({ ok: true, species });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível adicionar a espécie ao seu Banco de Dados Pessoal.',
+    });
+  }
+});
+
+app.put('/api/account/species/:id', requireAuth, (req, res) => {
+  try {
+    const account = (req as AuthenticatedRequest).authAccount!;
+    const speciesId = String(req.params.id || '').trim();
+    const payload = req.body as Partial<PersonalSpeciesPayload>;
+    const species = updatePersonalSpecies(__dirname, account.accountId, speciesId, payload);
+    res.json({ ok: true, species });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível atualizar a espécie pessoal.',
+    });
+  }
+});
+
+app.delete('/api/account/species/:id', requireAuth, (req, res) => {
+  const account = (req as AuthenticatedRequest).authAccount!;
+  const speciesId = String(req.params.id || '').trim();
+  const removed = deletePersonalSpecies(__dirname, account.accountId, speciesId);
+  if (!removed) {
+    res.status(404).json({ error: 'Espécie não encontrada no seu Banco Pessoal.' });
+    return;
+  }
+  res.json({ ok: true, removedId: speciesId });
+});
+
+app.post('/api/account/species/:id/plates', requireAuth, (req, res) => {
+  try {
+    const account = (req as AuthenticatedRequest).authAccount!;
+    const speciesId = String(req.params.id || '').trim();
+    const { imageBase64, part, caption } = req.body as {
+      imageBase64?: string;
+      part?: string;
+      caption?: string;
+    };
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      res.status(400).json({ error: 'Envie uma imagem válida para sua espécie pessoal.' });
+      return;
+    }
+    const plate = addPersonalSpeciesPlate(__dirname, account.accountId, speciesId, {
+      imageBase64,
+      part,
+      caption,
+    });
+    res.status(201).json({ ok: true, plate });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error ? err.message : 'Não foi possível adicionar a imagem.',
+    });
+  }
+});
+
+app.delete('/api/account/species/:id/plates/:plateId', requireAuth, (req, res) => {
+  const account = (req as AuthenticatedRequest).authAccount!;
+  const speciesId = String(req.params.id || '').trim();
+  const plateId = String(req.params.plateId || '').trim();
+  const removed = deletePersonalSpeciesPlate(
+    __dirname,
+    account.accountId,
+    speciesId,
+    plateId
+  );
+  if (!removed) {
+    res.status(404).json({ error: 'Imagem não encontrada no seu Banco Pessoal.' });
+    return;
+  }
+  res.json({ ok: true, removedPlateId: plateId });
+});
+
+app.post('/api/account/gallery', requireAuth, (req, res) => {
+  try {
+    const account = (req as AuthenticatedRequest).authAccount!;
+    const { species, capturedImage, materialType } = req.body as {
+      species?: Record<string, unknown>;
+      capturedImage?: string;
+      materialType?: string;
+    };
+    if (!species || !capturedImage) {
+      res.status(400).json({ error: 'Espécie e imagem são obrigatórias para a Minha Galeria.' });
+      return;
+    }
+    const entry = savePersonalGalleryEntry(__dirname, account.accountId, {
+      species,
+      capturedImage,
+      materialType,
+    });
+    res.status(201).json({ ok: true, entry });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível salvar o registro na sua Minha Galeria.',
+    });
+  }
+});
+
+app.delete('/api/account/gallery/:entryId', requireAuth, (req, res) => {
+  const account = (req as AuthenticatedRequest).authAccount!;
+  const entryId = String(req.params.entryId || '').trim();
+  const removed = deletePersonalGalleryEntry(__dirname, account.accountId, entryId);
+  if (!removed) {
+    res.status(404).json({ error: 'Registro não encontrado na sua Minha Galeria.' });
+    return;
+  }
+  res.json({ ok: true, removedEntryId: entryId });
+});
+
+app.put('/api/account/settings', requireAuth, (req, res) => {
+  try {
+    const account = (req as AuthenticatedRequest).authAccount!;
+    const workspace = updatePersonalSettings(__dirname, account.accountId, {
+      arboretumWhatsApp: req.body?.arboretumWhatsApp,
+      databaseSources: req.body?.databaseSources,
+    });
+    res.json({
+      ok: true,
+      arboretumWhatsApp: workspace.arboretumWhatsApp,
+      databaseSources: workspace.databaseSources,
+    });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível salvar as preferências da conta.',
+    });
+  }
+});
+
+// === BANCO DE DADOS OFICIAL (Leitura para todos · Escrita/Edição/Exclusão APENAS para o Dono) ===
 const BUILT_IN_IDS = new Set(REFERENCE_SPECIES_PROFILES.map((p) => p.id));
 
 app.get('/api/database', (_req, res) => {
@@ -272,12 +609,13 @@ app.get('/api/database', (_req, res) => {
         sendToVision: pl.sendToVision,
       })),
       isBuiltIn: BUILT_IN_IDS.has(p.id),
+      isOfficial: true,
     })),
     removedBuiltInCount,
   });
 });
 
-app.post('/api/database/species', (req, res) => {
+app.post('/api/database/species', requireOwner, (req, res) => {
   try {
     const payload = req.body as AddSpeciesPayload;
     const result = addSpeciesToDatabase(__dirname, payload);
@@ -289,12 +627,32 @@ app.post('/api/database/species', (req, res) => {
     });
   } catch (err: unknown) {
     res.status(400).json({
-      error: err instanceof Error ? err.message : 'Não foi possível adicionar a espécie.',
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível adicionar a espécie ao Banco de Dados Oficial.',
     });
   }
 });
 
-app.post('/api/database/species/:id/plates', (req, res) => {
+app.put('/api/database/species/:id', requireOwner, (req, res) => {
+  try {
+    const speciesId = String(req.params.id || '').trim();
+    const payload = req.body as Partial<AddSpeciesPayload>;
+    const updated = updateSpeciesInDatabase(__dirname, speciesId, payload);
+    invalidatePlateMatcherCache();
+    res.json({ ok: true, species: updated });
+  } catch (err: unknown) {
+    res.status(400).json({
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível editar a espécie no Banco de Dados Oficial.',
+    });
+  }
+});
+
+app.post('/api/database/species/:id/plates', requireOwner, (req, res) => {
   try {
     const speciesId = String(req.params.id || '').trim();
     const { imageBase64, part, caption } = req.body as {
@@ -303,7 +661,7 @@ app.post('/api/database/species/:id/plates', (req, res) => {
       caption?: string;
     };
     if (!imageBase64 || typeof imageBase64 !== 'string') {
-      res.status(400).json({ error: 'Envie uma imagem válida para adicionar ao Banco de Dados.' });
+      res.status(400).json({ error: 'Envie uma imagem válida para adicionar ao Banco de Dados Oficial.' });
       return;
     }
     const { plate, duplicate } = addPlateToDatabaseSpecies(__dirname, speciesId, {
@@ -322,9 +680,8 @@ app.post('/api/database/species/:id/plates', (req, res) => {
   }
 });
 
-// Fetch ONLY accessible verified botanical IMAGES from trusted scientific sources
-// strictly restricted to the 5 official species in the Banco Principal.
-app.get('/api/database/species/:id/trusted-images', async (req, res) => {
+// Owner-only: Fetch verified botanical IMAGES from trusted scientific sources for official species
+app.get('/api/database/species/:id/trusted-images', requireOwner, async (req, res) => {
   try {
     const speciesId = String(req.params.id || '').trim();
     const existingUrls = getExistingSourceUrlsForSpecies(__dirname, speciesId);
@@ -348,8 +705,8 @@ app.get('/api/database/species/:id/trusted-images', async (req, res) => {
   }
 });
 
-// Import ONLY a verified accessible botanical image (no loose texts) strictly for one of the 5 main species.
-app.post('/api/database/species/:id/import-trusted-image', async (req, res) => {
+// Owner-only: Import a verified botanical image into an official species
+app.post('/api/database/species/:id/import-trusted-image', requireOwner, async (req, res) => {
   try {
     const speciesId = String(req.params.id || '').trim();
     const { imageUrl, part, sourceName } = req.body as {
@@ -390,18 +747,18 @@ app.post('/api/database/species/:id/import-trusted-image', async (req, res) => {
   }
 });
 
-app.delete('/api/database/species/:id', (req, res) => {
+app.delete('/api/database/species/:id', requireOwner, (req, res) => {
   const speciesId = String(req.params.id || '').trim();
   const removed = removeSpeciesFromDatabase(__dirname, speciesId);
   if (!removed) {
-    res.status(404).json({ error: 'Espécie não encontrada no Banco de Dados.' });
+    res.status(404).json({ error: 'Espécie não encontrada no Banco de Dados Oficial.' });
     return;
   }
   invalidatePlateMatcherCache();
   res.json({ ok: true, removedId: speciesId });
 });
 
-app.delete('/api/database/species/:id/plates', (req, res) => {
+app.delete('/api/database/species/:id/plates', requireOwner, (req, res) => {
   const speciesId = String(req.params.id || '').trim();
   const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
   if (!url) {
@@ -410,14 +767,14 @@ app.delete('/api/database/species/:id/plates', (req, res) => {
   }
   const removed = removePlateFromDatabaseSpecies(__dirname, speciesId, url);
   if (!removed) {
-    res.status(404).json({ error: 'Imagem não encontrada no Banco de Dados.' });
+    res.status(404).json({ error: 'Imagem não encontrada no Banco de Dados Oficial.' });
     return;
   }
   invalidatePlateMatcherCache();
   res.json({ ok: true, removedUrl: url });
 });
 
-app.post('/api/database/restore-defaults', (_req, res) => {
+app.post('/api/database/restore-defaults', requireOwner, (_req, res) => {
   restoreBuiltInDatabaseDefaults(__dirname);
   invalidatePlateMatcherCache();
   res.json({ ok: true });

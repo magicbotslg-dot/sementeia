@@ -200,6 +200,64 @@ export interface DatabaseSpeciesItem {
   authorizedSources: string[];
   plates: DatabasePlateItem[];
   isBuiltIn?: boolean;
+  isOfficial?: boolean;
+}
+
+export type AccountRole = 'owner' | 'user';
+
+export interface AuthAccountInfo {
+  accountId: string;
+  username: string;
+  displayName: string;
+  role: AccountRole;
+}
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  account: AuthAccountInfo | null;
+  ownerEmail: string;
+  ownerConfigured: boolean;
+  ownerManagedByEnv: boolean;
+}
+
+export interface PersonalPlateItem {
+  id: string;
+  part: string;
+  caption: string;
+  url: string;
+  addedAt: string;
+}
+
+export interface PersonalSpeciesItem {
+  id: string;
+  scientificName: string;
+  popularName: string;
+  family: string;
+  genus: string;
+  plantType: string;
+  origin: string;
+  environment: string;
+  reproduction: string;
+  height: string;
+  leaves: string;
+  flowers: string;
+  flowering: string;
+  fruits: string;
+  seeds: string;
+  bark: string;
+  notes: string;
+  seedTable: SeedCharacteristicsTable;
+  plates: PersonalPlateItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccountWorkspaceData {
+  account: AuthAccountInfo;
+  personalSpecies: PersonalSpeciesItem[];
+  gallery: GalleryEntry[];
+  arboretumWhatsApp: string;
+  databaseSources: DatabaseSourceConfig[];
 }
 
 export type ActiveTab = 'home' | 'scan' | 'database' | 'gallery';

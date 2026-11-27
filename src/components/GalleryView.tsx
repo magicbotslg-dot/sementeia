@@ -9,6 +9,7 @@ import {
 } from './BrandLogo';
 
 interface GalleryViewProps {
+  accountDisplayName: string;
   entries: GalleryEntry[];
   onOpenEntry: (entry: GalleryEntry) => void;
   onRemoveEntry: (entryId: string) => void;
@@ -16,14 +17,15 @@ interface GalleryViewProps {
 }
 
 /**
- * Aba "Minha Galeria" — estritamente separada do "Banco de Dados":
- * Exibe APENAS as sementes efetivamente registradas pelo usuário após envio
+ * Aba "Minha Galeria" — estritamente separada do "Banco de Dados" e isolada por conta:
+ * Exibe APENAS as sementes efetivamente registradas por esta conta após envio
  * de imagem e verificação, contendo somente:
  *   1) Nome da semente/espécie registrada
  *   2) Informações sobre a semente (origem, ambiente e características)
  *   3) Apenas UMA (1) imagem representativa por semente
  */
 export const GalleryView: React.FC<GalleryViewProps> = ({
+  accountDisplayName,
   entries,
   onOpenEntry,
   onRemoveEntry,
@@ -50,8 +52,8 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             </h1>
             <p className="text-xs text-[#E2D8CA]/90 mt-0.5 tabular-nums">
               {registeredSeeds.length === 0
-                ? 'Sementes registradas após envio de imagem e verificação'
-                : `${registeredSeeds.length} ${
+                ? `Caixa isolada de ${accountDisplayName} · Sementes registradas após verificação`
+                : `Caixa isolada de ${accountDisplayName} · ${registeredSeeds.length} ${
                     registeredSeeds.length === 1
                       ? 'semente registrada'
                       : 'sementes registradas'

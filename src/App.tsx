@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Crown, Loader2, LogOut, ShieldCheck } from 'lucide-react';
+import { AccountAuthView } from './components/AccountAuthView';
 import { BottomNav } from './components/BottomNav';
 import { SoilWavesBackdrop } from './components/BrandLogo';
 import { DatabaseConfigModal } from './components/DatabaseConfigModal';
@@ -9,25 +11,23 @@ import { InfoDetailView } from './components/InfoDetailView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ScanView } from './components/ScanView';
 import { SpeciesDetailView } from './components/SpeciesDetailView';
-import { ARBORETUM_CATALOG } from './data/arboretumCatalog';
+import {
+  ARBORETUM_CATALOG,
+  DEFAULT_ARBORETUM_WHATSAPP,
+  DEFAULT_DATABASE_SOURCES,
+} from './data/arboretumCatalog';
 import type {
+  AccountWorkspaceData,
   ActiveTab,
+  AuthAccountInfo,
+  AuthStatusResponse,
   DatabaseSourceConfig,
   DatabaseSpeciesItem,
   GalleryEntry,
   InfoTopic,
+  PersonalSpeciesItem,
   SpeciesRecord,
 } from './types/species';
-import {
-  loadArboretumWhatsApp,
-  loadCustomSpecies,
-  loadDatabaseSources,
-  loadGallery,
-  saveArboretumWhatsApp,
-  saveCustomSpecies,
-  saveDatabaseSources,
-  saveGallery,
-} from './utils/storage';
 
 interface ActiveSpeciesSelection {
   species: SpeciesRecord;
@@ -35,7 +35,7 @@ interface ActiveSpeciesSelection {
   singleImageOnly?: boolean;
 }
 
-function mapDatabaseItemToSpeciesRecord(item: DatabaseSpeciesItem): SpeciesRecord {
+function mapOfficialItemToSpeciesRecord(item: DatabaseSpeciesItem): SpeciesRecord {
   return {
     id: item.id,
     scientificName: item.scientificName,
@@ -54,31 +54,97 @@ function mapDatabaseItemToSpeciesRecord(item: DatabaseSpeciesItem): SpeciesRecor
     seeds: item.seeds,
     seedTable: item.seedTable,
     images: item.plates.map((p) => p.url),
-    databaseSource: `${item.pdfFile} · Banco de Dados SementIA`,
+    databaseSource: `${item.pdfFile} · Banco de Dados Oficial`,
     foundInArboretum: true,
     expandedToHerbaria: false,
   };
 }
 
+function mapPersonalItemToSpeciesRecord(
+  item: PersonalSpeciesItem,
+  accountDisplayName: string
+): SpeciesRecord {
+  return {
+    id: item.id,
+    scientificName: item.scientificName,
+    popularName: item.popularName,
+    family: item.family,
+    genus: item.genus,
+    plantType: item.plantType,
+    origin: item.origin,
+    environment: item.environment,
+    reproduction: item.reproduction,
+    height: item.height,
+    leaves: item.leaves,
+    flowers: item.flowers,
+    flowering: item.flowering,
+    fruits: item.fruits,
+    seeds: item.seeds,
+    seedTable: item.seedTable,
+    images: item.plates.map((p) => p.url),
+    databaseSource: `Banco de Dados Pessoal (${accountDisplayName})`,
+    foundInArboretum: true,
+    expandedToHerbaria: false,
+    isCustom: true,
+  };
+}
+
 export default function App() {
+  // Auth state held strictly in React memory (never stored in localStorage/sessionStorage)
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authAccount, setAuthAccount] = useState<AuthAccountInfo | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState('magicbotslg@gmail.com');
+  const [ownerConfigured, setOwnerConfigured] = useState(false);
+  const [ownerManagedByEnv, setOwnerManagedByEnv] = useState(false);
+
+  // Navigation & UI state
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [selectedTopic, setSelectedTopic] = useState<InfoTopic | null>(null);
   const [selectedSpecies, setSelectedSpecies] = useState<ActiveSpeciesSelection | null>(null);
   const [showDbModal, setShowDbModal] = useState(false);
 
-  const [gallery, setGallery] = useState<GalleryEntry[]>(() => loadGallery());
+  // Official database (read-only for common users, owner-editable)
   const [databaseItems, setDatabaseItems] = useState<DatabaseSpeciesItem[]>([]);
-  const [customSpecies, setCustomSpecies] = useState<SpeciesRecord[]>(() =>
-    loadCustomSpecies()
+
+  // Isolated per-account workspace ("Caixa Individual") loaded strictly from authenticated API
+  const [personalSpecies, setPersonalSpecies] = useState<PersonalSpeciesItem[]>([]);
+  const [gallery, setGallery] = useState<GalleryEntry[]>([]);
+  const [databaseSources, setDatabaseSources] = useState<DatabaseSourceConfig[]>(
+    DEFAULT_DATABASE_SOURCES
   );
-  const [databaseSources, setDatabaseSources] = useState<DatabaseSourceConfig[]>(() =>
-    loadDatabaseSources()
-  );
-  const [arboretumWhatsApp, setArboretumWhatsApp] = useState<string>(() =>
-    loadArboretumWhatsApp()
+  const [arboretumWhatsApp, setArboretumWhatsApp] = useState<string>(
+    DEFAULT_ARBORETUM_WHATSAPP
   );
 
-  const refreshDatabaseSummary = useCallback(async () => {
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/status', {
+        headers: authToken
+          ? { Accept: 'application/json', Authorization: `Bearer ${authToken}` }
+          : { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as AuthStatusResponse;
+      setOwnerEmail(data.ownerEmail || 'magicbotslg@gmail.com');
+      setOwnerConfigured(Boolean(data.ownerConfigured));
+      setOwnerManagedByEnv(Boolean(data.ownerManagedByEnv));
+      if (authToken && !data.authenticated) {
+        setAuthToken(null);
+        setAuthAccount(null);
+      }
+    } catch {
+      // Keep current state if temporarily unreachable
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    void refreshAuthStatus();
+  }, [refreshAuthStatus]);
+
+  const refreshOfficialDatabase = useCallback(async () => {
     try {
       const res = await fetch('/api/database', { headers: { Accept: 'application/json' } });
       if (!res.ok) return;
@@ -87,23 +153,97 @@ export default function App() {
         setDatabaseItems(data.species);
       }
     } catch {
-      // Keep last known state if offline
+      // Keep last known official snapshot if offline
     }
   }, []);
 
-  useEffect(() => {
-    void refreshDatabaseSummary();
-  }, [refreshDatabaseSummary]);
+  const refreshAccountWorkspace = useCallback(async (tokenOverride?: string | null) => {
+    const activeToken = tokenOverride ?? authToken;
+    if (!activeToken) return;
+    try {
+      const res = await fetch('/api/account/workspace', {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${activeToken}`,
+        },
+      });
+      if (res.status === 401) {
+        setAuthToken(null);
+        setAuthAccount(null);
+        setPersonalSpecies([]);
+        setGallery([]);
+        return;
+      }
+      if (!res.ok) return;
+      const data = (await res.json()) as AccountWorkspaceData;
+      setPersonalSpecies(Array.isArray(data.personalSpecies) ? data.personalSpecies : []);
+      setGallery(Array.isArray(data.gallery) ? data.gallery : []);
+      setDatabaseSources(
+        Array.isArray(data.databaseSources) && data.databaseSources.length > 0
+          ? data.databaseSources
+          : DEFAULT_DATABASE_SOURCES
+      );
+      setArboretumWhatsApp(data.arboretumWhatsApp || DEFAULT_ARBORETUM_WHATSAPP);
+    } catch {
+      // Keep last known account workspace if temporarily offline
+    }
+  }, [authToken]);
 
-  // Central Banco de Dados records for search on Home & identification context (NEVER auto-added to Minha Galeria)
+  useEffect(() => {
+    if (authAccount && authToken) {
+      void refreshOfficialDatabase();
+      void refreshAccountWorkspace(authToken);
+    }
+  }, [authAccount, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
+
+  const handleAuthenticated = (account: AuthAccountInfo, token: string) => {
+    // Wipe any previous view state cleanly before loading the signed-in account's box
+    setSelectedSpecies(null);
+    setSelectedTopic(null);
+    setActiveTab('home');
+    setPersonalSpecies([]);
+    setGallery([]);
+    setDatabaseSources(DEFAULT_DATABASE_SOURCES);
+    setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
+    setAuthToken(token);
+    setAuthAccount(account);
+  };
+
+  const handleSwitchAccount = async () => {
+    const currentToken = authToken;
+    // Immediately clear sensitive in-memory state so nothing ever leaks between accounts
+    setAuthToken(null);
+    setAuthAccount(null);
+    setPersonalSpecies([]);
+    setGallery([]);
+    setDatabaseSources(DEFAULT_DATABASE_SOURCES);
+    setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
+    setSelectedSpecies(null);
+    setSelectedTopic(null);
+    setShowDbModal(false);
+    setActiveTab('home');
+
+    if (currentToken) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${currentToken}` },
+        });
+      } catch {
+        // Ignore network error on logout
+      }
+    }
+    void refreshAuthStatus();
+  };
+
+  // Search catalog combines Official Database + THIS signed-in account's Personal Database only
   const fullCatalog = useMemo(() => {
-    const dbMapped = databaseItems.map(mapDatabaseItemToSpeciesRecord);
-    const seen = new Set(dbMapped.map((s) => s.scientificName.toLowerCase()));
-    const extraCustom = customSpecies.filter(
-      (sp) => !seen.has(sp.scientificName.toLowerCase())
+    const officialMapped = databaseItems.map(mapOfficialItemToSpeciesRecord);
+    const personalMapped = personalSpecies.map((sp) =>
+      mapPersonalItemToSpeciesRecord(sp, authAccount?.displayName || 'Minha conta')
     );
-    return [...dbMapped, ...extraCustom, ...ARBORETUM_CATALOG];
-  }, [databaseItems, customSpecies]);
+    return [...personalMapped, ...officialMapped, ...ARBORETUM_CATALOG];
+  }, [databaseItems, personalSpecies, authAccount]);
 
   const enabledDatabaseNames = useMemo(
     () => databaseSources.filter((s) => s.enabled).map((s) => s.name),
@@ -118,42 +258,6 @@ export default function App() {
     }
   }, [activeTab, selectedTopic, selectedSpecies]);
 
-  /**
-   * Regra estrita da aba "Minha Galeria":
-   * Registra APENAS sementes confirmadas após envio de imagem pelo usuário,
-   * com estritamente 1 imagem representativa por semente e sem duplicar a mesma espécie.
-   */
-  const recordRegisteredSeedToGallery = (
-    species: SpeciesRecord,
-    capturedImage: string
-  ) => {
-    if (!capturedImage) return;
-    setGallery((prev) => {
-      const sciKey = species.scientificName.trim().toLowerCase();
-      const withoutDuplicate = prev.filter(
-        (item) => item.species.scientificName.trim().toLowerCase() !== sciKey
-      );
-
-      const singleImageSpecies: SpeciesRecord = {
-        ...species,
-        images: [capturedImage],
-      };
-
-      const newEntry: GalleryEntry = {
-        entryId: `registered-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        species: singleImageSpecies,
-        capturedImage,
-        sourceType: 'scanned',
-        timestamp: new Date().toISOString(),
-        materialType: species.materialType,
-      };
-
-      const next = [newEntry, ...withoutDuplicate];
-      saveGallery(next);
-      return next;
-    });
-  };
-
   const handleSelectTab = (tab: ActiveTab) => {
     setSelectedTopic(null);
     setSelectedSpecies(null);
@@ -165,20 +269,54 @@ export default function App() {
     setSelectedSpecies({ species, singleImageOnly: false });
   };
 
-  // Identificação concluída com imagem enviada — registra na Minha Galeria com 1 imagem
+  // Identificação concluída com imagem enviada — salva exclusivamente na Minha Galeria desta conta
   const handleSpeciesIdentified = (
     species: SpeciesRecord,
     capturedImage: string
   ) => {
-    recordRegisteredSeedToGallery(species, capturedImage);
+    const singleImageSpecies: SpeciesRecord = {
+      ...species,
+      images: [capturedImage],
+    };
+
     setSelectedSpecies({
-      species: { ...species, images: [capturedImage] },
+      species: singleImageSpecies,
       capturedImage,
       singleImageOnly: true,
     });
+
+    if (!authToken || !capturedImage) return;
+
+    void fetch('/api/account/gallery', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        species: singleImageSpecies,
+        capturedImage,
+        materialType: species.materialType || 'Semente',
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { entry?: GalleryEntry } | null) => {
+        if (data?.entry) {
+          setGallery((prev) => {
+            const sciKey = species.scientificName.trim().toLowerCase();
+            const withoutDup = prev.filter(
+              (item) => item.species.scientificName.trim().toLowerCase() !== sciKey
+            );
+            return [data.entry!, ...withoutDup];
+          });
+        }
+      })
+      .catch(() => {
+        // Silent retry available on next refresh
+      });
   };
 
-  // Abertura de item da Minha Galeria — estritamente 1 imagem representativa
   const handleOpenGalleryEntry = (entry: GalleryEntry) => {
     setSelectedSpecies({
       species: entry.species,
@@ -188,10 +326,34 @@ export default function App() {
   };
 
   const handleRemoveGalleryEntry = (entryId: string) => {
-    setGallery((prev) => {
-      const next = prev.filter((item) => item.entryId !== entryId);
-      saveGallery(next);
-      return next;
+    if (!authToken) return;
+    setGallery((prev) => prev.filter((item) => item.entryId !== entryId));
+    void fetch(`/api/account/gallery/${encodeURIComponent(entryId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    }).catch(() => {
+      void refreshAccountWorkspace();
+    });
+  };
+
+  const persistAccountSettings = (
+    nextSources?: DatabaseSourceConfig[],
+    nextWhatsApp?: string
+  ) => {
+    if (!authToken) return;
+    void fetch('/api/account/settings', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        ...(nextSources ? { databaseSources: nextSources } : {}),
+        ...(nextWhatsApp ? { arboretumWhatsApp: nextWhatsApp } : {}),
+      }),
+    }).catch(() => {
+      // Keep local state
     });
   };
 
@@ -202,7 +364,7 @@ export default function App() {
           ? { ...src, enabled: !src.enabled }
           : src
       );
-      saveDatabaseSources(next);
+      persistAccountSettings(next, undefined);
       return next;
     });
   };
@@ -217,46 +379,88 @@ export default function App() {
         {
           id: `custom-src-${Date.now()}`,
           name: sourceName,
-          description: 'Catálogo personalizado conectado pelo usuário para consulta prioritária.',
+          description: 'Catálogo pessoal conectado dentro da sua conta individual.',
           priority: 'custom',
           enabled: true,
         },
       ];
-      saveDatabaseSources(next);
+      persistAccountSettings(next, undefined);
       return next;
     });
   };
 
-  const handleAddCustomSpecies = (
+  // Adições pelo modal "Fontes" vão EXCLUSIVAMENTE para o Banco de Dados Pessoal da conta
+  const handleAddPersonalSpeciesFromModal = (
     species: SpeciesRecord,
     customSourceName?: string
   ) => {
-    setCustomSpecies((prev) => {
-      const exists = prev.some(
-        (s) => s.scientificName.toLowerCase() === species.scientificName.toLowerCase()
-      );
-      const next = exists ? prev : [species, ...prev];
-      saveCustomSpecies(next);
-      return next;
-    });
+    if (!authToken) return;
+    void fetch('/api/account/species', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        scientificName: species.scientificName,
+        popularName: species.popularName,
+        family: species.family,
+        genus: species.genus,
+        origin: species.origin,
+        environment: species.environment,
+        seeds: species.seeds,
+        notes: customSourceName ? `Origem da entrada: ${customSourceName}` : '',
+      }),
+    })
+      .then((res) => (res.ok ? refreshAccountWorkspace() : undefined))
+      .catch(() => {
+        // Ignore network failure
+      });
+
     if (customSourceName) {
       ensureCustomSourceExists(customSourceName);
     }
   };
 
-  const handleImportJsonSpecies = (
+  const handleImportJsonSpeciesToPersonal = (
     speciesList: SpeciesRecord[],
     sourceName: string
   ) => {
-    setCustomSpecies((prev) => {
-      const existingNames = new Set(prev.map((s) => s.scientificName.toLowerCase()));
-      const uniqueIncoming = speciesList.filter(
-        (s) => !existingNames.has(s.scientificName.toLowerCase())
-      );
-      const next = [...uniqueIncoming, ...prev];
-      saveCustomSpecies(next);
-      return next;
-    });
+    if (!authToken) return;
+    void Promise.all(
+      speciesList.slice(0, 50).map((sp) =>
+        fetch('/api/account/species', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            scientificName: sp.scientificName,
+            popularName: sp.popularName,
+            family: sp.family,
+            genus: sp.genus,
+            plantType: sp.plantType,
+            origin: sp.origin,
+            environment: sp.environment,
+            reproduction: sp.reproduction,
+            height: sp.height,
+            leaves: sp.leaves,
+            flowers: sp.flowers,
+            flowering: sp.flowering,
+            fruits: sp.fruits,
+            seeds: sp.seeds,
+            notes: `Importado de ${sourceName}`,
+          }),
+        })
+      )
+    )
+      .then(() => refreshAccountWorkspace())
+      .catch(() => {
+        // Ignore partial failures
+      });
     ensureCustomSourceExists(sourceName);
   };
 
@@ -264,7 +468,7 @@ export default function App() {
     const cleaned = phone.replace(/\D/g, '');
     if (cleaned.length >= 10) {
       setArboretumWhatsApp(cleaned);
-      saveArboretumWhatsApp(cleaned);
+      persistAccountSettings(undefined, cleaned);
     }
   };
 
@@ -273,66 +477,139 @@ export default function App() {
       <SoilWavesBackdrop />
       <OfflineIndicator />
 
-      <main className="relative z-10 flex-1">
-        {selectedSpecies ? (
-          <SpeciesDetailView
-            species={selectedSpecies.species}
-            capturedImage={selectedSpecies.capturedImage}
-            singleImageOnly={selectedSpecies.singleImageOnly}
+      {authLoading ? (
+        <main className="relative z-10 flex-1 flex items-center justify-center p-6">
+          <div className="rounded-3xl bg-[#1C201B]/95 border-2 border-[#5E4533] px-8 py-7 flex flex-col items-center text-center shadow-xl">
+            <Loader2 className="w-8 h-8 text-[#5BC13B] animate-spin" />
+            <p className="mt-3 text-sm font-semibold text-[#E2D8CA]">
+              Carregando ambiente SementIA...
+            </p>
+          </div>
+        </main>
+      ) : !authAccount || !authToken ? (
+        <main className="relative z-10 flex-1">
+          <AccountAuthView
+            ownerEmail={ownerEmail}
+            ownerConfigured={ownerConfigured}
+            ownerManagedByEnv={ownerManagedByEnv}
+            onAuthenticated={handleAuthenticated}
+            onRefreshStatus={refreshAuthStatus}
+          />
+        </main>
+      ) : (
+        <>
+          {/* Compact Top Account Session Bar — Always shows which isolated account box is active */}
+          <div className="relative z-20 mx-auto w-full max-w-6xl px-4 sm:px-6 pt-2.5">
+            <div className="rounded-2xl bg-[#1A1F1B]/92 border border-[#5E4533] px-3.5 py-2 flex items-center justify-between gap-2.5 shadow-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    authAccount.role === 'owner'
+                      ? 'bg-[#D99B26]/20 border border-[#D99B26] text-[#F6D086]'
+                      : 'bg-[#255D24]/50 border border-[#4EA832] text-[#8CE05F]'
+                  }`}
+                >
+                  {authAccount.role === 'owner' ? (
+                    <Crown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  )}
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <p className="text-xs font-bold text-[#F7F6F2] truncate">
+                    {authAccount.displayName}
+                    <span className="ml-1.5 font-normal text-[#E2D8CA]/75">
+                      ({authAccount.username})
+                    </span>
+                  </p>
+                  <p className="text-[10px] text-[#8CE05F] truncate">
+                    {authAccount.role === 'owner'
+                      ? 'Conta do Dono · Banco Oficial editável + Caixa pessoal'
+                      : 'Conta individual · Caixa isolada (Banco Oficial somente leitura)'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleSwitchAccount()}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                aria-label="Trocar de conta ou sair"
+              >
+                <LogOut className="w-3.5 h-3.5 text-[#8CE05F]" />
+                <span>Trocar conta</span>
+              </button>
+            </div>
+          </div>
+
+          <main className="relative z-10 flex-1">
+            {selectedSpecies ? (
+              <SpeciesDetailView
+                species={selectedSpecies.species}
+                capturedImage={selectedSpecies.capturedImage}
+                singleImageOnly={selectedSpecies.singleImageOnly}
+                arboretumWhatsApp={arboretumWhatsApp}
+                onBack={() => setSelectedSpecies(null)}
+              />
+            ) : selectedTopic ? (
+              <InfoDetailView
+                topic={selectedTopic}
+                onBack={() => setSelectedTopic(null)}
+              />
+            ) : activeTab === 'home' ? (
+              <HomeView
+                catalog={fullCatalog}
+                databaseSpeciesCount={databaseItems.length || 5}
+                personalSpeciesCount={personalSpecies.length}
+                onSelectSpecies={handleSelectSpeciesFromHome}
+                onSelectTopic={(topic) => setSelectedTopic(topic)}
+                onOpenDatabaseTab={() => handleSelectTab('database')}
+              />
+            ) : activeTab === 'scan' ? (
+              <ScanView
+                catalog={fullCatalog}
+                enabledDatabaseNames={enabledDatabaseNames}
+                onSpeciesIdentified={handleSpeciesIdentified}
+              />
+            ) : activeTab === 'database' ? (
+              <DatabaseView
+                account={authAccount}
+                authToken={authToken}
+                personalSpecies={personalSpecies}
+                onPersonalSpeciesChanged={() => refreshAccountWorkspace()}
+                onOpenExternalConfig={() => setShowDbModal(true)}
+                onDatabaseMutated={() => void refreshOfficialDatabase()}
+              />
+            ) : (
+              <GalleryView
+                accountDisplayName={authAccount.displayName}
+                entries={gallery}
+                onOpenEntry={handleOpenGalleryEntry}
+                onRemoveEntry={handleRemoveGalleryEntry}
+                onGoToScan={() => handleSelectTab('scan')}
+              />
+            )}
+          </main>
+
+          <BottomNav
+            activeTab={activeTab}
+            galleryCount={gallery.length}
+            onSelectTab={handleSelectTab}
+          />
+
+          <DatabaseConfigModal
+            isOpen={showDbModal}
+            sources={databaseSources}
+            customSpeciesCount={personalSpecies.length}
             arboretumWhatsApp={arboretumWhatsApp}
-            onBack={() => setSelectedSpecies(null)}
+            onClose={() => setShowDbModal(false)}
+            onToggleSource={handleToggleDatabaseSource}
+            onAddCustomSpecies={handleAddPersonalSpeciesFromModal}
+            onImportJsonSpecies={handleImportJsonSpeciesToPersonal}
+            onUpdateWhatsApp={handleUpdateWhatsApp}
           />
-        ) : selectedTopic ? (
-          <InfoDetailView
-            topic={selectedTopic}
-            onBack={() => setSelectedTopic(null)}
-          />
-        ) : activeTab === 'home' ? (
-          <HomeView
-            catalog={fullCatalog}
-            databaseSpeciesCount={databaseItems.length || 5}
-            onSelectSpecies={handleSelectSpeciesFromHome}
-            onSelectTopic={(topic) => setSelectedTopic(topic)}
-            onOpenDatabaseTab={() => handleSelectTab('database')}
-          />
-        ) : activeTab === 'scan' ? (
-          <ScanView
-            catalog={fullCatalog}
-            enabledDatabaseNames={enabledDatabaseNames}
-            onSpeciesIdentified={handleSpeciesIdentified}
-          />
-        ) : activeTab === 'database' ? (
-          <DatabaseView
-            onOpenExternalConfig={() => setShowDbModal(true)}
-            onDatabaseMutated={() => void refreshDatabaseSummary()}
-          />
-        ) : (
-          <GalleryView
-            entries={gallery}
-            onOpenEntry={handleOpenGalleryEntry}
-            onRemoveEntry={handleRemoveGalleryEntry}
-            onGoToScan={() => handleSelectTab('scan')}
-          />
-        )}
-      </main>
-
-      <BottomNav
-        activeTab={activeTab}
-        galleryCount={gallery.length}
-        onSelectTab={handleSelectTab}
-      />
-
-      <DatabaseConfigModal
-        isOpen={showDbModal}
-        sources={databaseSources}
-        customSpeciesCount={customSpecies.length}
-        arboretumWhatsApp={arboretumWhatsApp}
-        onClose={() => setShowDbModal(false)}
-        onToggleSource={handleToggleDatabaseSource}
-        onAddCustomSpecies={handleAddCustomSpecies}
-        onImportJsonSpecies={handleImportJsonSpecies}
-        onUpdateWhatsApp={handleUpdateWhatsApp}
-      />
+        </>
+      )}
     </div>
   );
 }

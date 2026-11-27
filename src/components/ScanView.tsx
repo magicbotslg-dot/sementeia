@@ -1059,9 +1059,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
                   </div>
 
                   {/* Consulta Ao Vivo no Programa Arboretum / Jabot (arbo.jbrj.gov.br) com Código de Verificação */}
-                  <div className="rounded-xl bg-[#111812] border border-[#3B6435] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
+                  <div className="w-full min-w-0 box-border rounded-xl bg-[#111812] border border-[#3B6435] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="min-w-0">
                         <h3 className="font-display text-xs font-extrabold text-[#8CE05F]">
                           2. Consultar Programa Arboretum / Jabot (arbo.jbrj.gov.br)
                         </h3>
@@ -1075,7 +1075,10 @@ export const ScanView: React.FC<ScanViewProps> = ({
                       </span>
                     </div>
 
-                    <form onSubmit={(e) => void handleQueryJabot(e)} className="space-y-2.5">
+                    <form
+                      onSubmit={(e) => void handleQueryJabot(e)}
+                      className="w-full min-w-0 space-y-2.5"
+                    >
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
                           <label className="block text-[10px] font-bold uppercase tracking-[0.05em] text-[#D5CBBF] mb-1">
@@ -1122,16 +1125,16 @@ export const ScanView: React.FC<ScanViewProps> = ({
                       </label>
 
                       {/* Código de Verificação Real do Portal Jabot */}
-                      <div className="rounded-lg bg-[#182119] border border-[#466E40] p-2.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-[#F6D086]">
+                      <div className="w-full min-w-0 box-border overflow-hidden rounded-lg bg-[#182119] border border-[#466E40] p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                          <span className="text-[11px] font-bold text-[#F6D086] min-w-0">
                             Digite o código (*) — Verificação oficial Jabot:
                           </span>
                           <button
                             type="button"
                             onClick={() => void loadJabotSession()}
                             disabled={loadingJabotSession}
-                            className="text-[10px] font-bold text-[#8CE05F] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="text-[10px] font-bold text-[#8CE05F] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
                           >
                             <RefreshCw
                               className={`w-3 h-3 ${loadingJabotSession ? 'animate-spin' : ''}`}
@@ -1148,11 +1151,11 @@ export const ScanView: React.FC<ScanViewProps> = ({
                         ) : jabotSessionError ? (
                           <p className="text-[11px] text-[#F8B4AD]">{jabotSessionError}</p>
                         ) : jabotSession?.captchaDataUrl ? (
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full min-w-0 box-border">
                             <img
                               src={jabotSession.captchaDataUrl}
                               alt="Código de verificação do portal Programa Arboretum / Jabot"
-                              className="h-11 w-auto rounded-md bg-white px-1.5 py-1 border border-[#5E4533] self-start"
+                              className="h-11 w-auto max-w-full shrink-0 rounded-md bg-white px-1.5 py-1 border border-[#5E4533] self-start"
                             />
                             <input
                               type="text"
@@ -1162,7 +1165,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
                               aria-label="Digite o código de verificação do Jabot"
                               required
                               autoComplete="off"
-                              className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#111512] border border-[#5E4533] text-xs text-[#F7F6F2] placeholder:text-[#B8AEA0]/65 focus:border-[#6BD148] focus:outline-none"
+                              className="w-full sm:flex-1 min-w-0 max-w-full box-border min-h-[40px] px-3 rounded-lg bg-[#111512] border border-[#5E4533] text-xs text-[#F7F6F2] placeholder:text-[#B8AEA0]/65 focus:border-[#6BD148] focus:outline-none"
                             />
                           </div>
                         ) : null}

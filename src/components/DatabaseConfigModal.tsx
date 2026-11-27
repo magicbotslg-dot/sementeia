@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Database, Plus, Upload, X } from 'lucide-react';
 import type { DatabaseSourceConfig, SpeciesRecord } from '../types/species';
 
@@ -44,6 +44,10 @@ export const DatabaseConfigModal: React.FC<DatabaseConfigModalProps> = ({
   const [whatsappInput, setWhatsappInput] = useState(arboretumWhatsApp);
   const [whatsappSaved, setWhatsappSaved] = useState(false);
 
+  useEffect(() => {
+    setWhatsappInput(arboretumWhatsApp);
+  }, [arboretumWhatsApp]);
+
   if (!isOpen) return null;
 
   const handleAddSpeciesSubmit = (e: React.FormEvent) => {
@@ -80,7 +84,9 @@ export const DatabaseConfigModal: React.FC<DatabaseConfigModalProps> = ({
     setFamily('');
     setOrigin('');
     setSeedsDesc('');
-    setFeedback(`Espécie "${newRecord.popularName}" adicionada ao banco de dados.`);
+    setFeedback(
+      `Espécie "${newRecord.popularName}" adicionada ao seu Banco de Dados Pessoal (exclusivo da sua conta).`
+    );
     window.setTimeout(() => setFeedback(null), 3500);
   };
 
@@ -299,7 +305,7 @@ export const DatabaseConfigModal: React.FC<DatabaseConfigModalProps> = ({
               </div>
 
               <p className="text-xs text-[#D5CBBF]/80">
-                Espécies cadastradas no banco local:{' '}
+                Espécies no seu Banco de Dados Pessoal (privado desta conta):{' '}
                 <strong className="text-[#F4F3EE] tabular-nums">{customSpeciesCount}</strong>
               </p>
 

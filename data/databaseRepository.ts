@@ -17,6 +17,7 @@ interface PersistedDatabaseState {
   removedSpeciesIds: string[];
   removedPlateUrlsBySpecies: Record<string, string[]>;
   addedPlatesBySpecies: Record<string, StoredAddedPlate[]>;
+  editedSpeciesOverrides: Record<string, Partial<ReferenceSpeciesProfile>>;
   customSpecies: ReferenceSpeciesProfile[];
 }
 
@@ -24,8 +25,15 @@ const DEFAULT_STATE: PersistedDatabaseState = {
   removedSpeciesIds: [],
   removedPlateUrlsBySpecies: {},
   addedPlatesBySpecies: {},
+  editedSpeciesOverrides: {},
   customSpecies: [],
 };
+
+const AUTHORIZED_PORTALS = [
+  'https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO',
+  'https://specieslink.net/search/',
+  'https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do',
+];
 
 function getStateFilePath(rootDir: string): string {
   return path.resolve(rootDir, 'data', 'database_state.json');
@@ -38,6 +46,7 @@ function loadState(rootDir: string): PersistedDatabaseState {
       removedSpeciesIds: [],
       removedPlateUrlsBySpecies: {},
       addedPlatesBySpecies: {},
+      editedSpeciesOverrides: {},
       customSpecies: [],
     };
   }
@@ -45,14 +54,23 @@ function loadState(rootDir: string): PersistedDatabaseState {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<PersistedDatabaseState>;
     return {
-      removedSpeciesIds: Array.isArray(parsed.removedSpeciesIds) ? parsed.removedSpeciesIds : [],
+      removedSpeciesIds: Array.isArray(parsed.removedSpeciesIds)
+        ? parsed.removedSpeciesIds
+        : [],
       removedPlateUrlsBySpecies:
-        parsed.removedPlateUrlsBySpecies && typeof parsed.removedPlateUrlsBySpecies === 'object'
+        parsed.removedPlateUrlsBySpecies &&
+        typeof parsed.removedPlateUrlsBySpecies === 'object'
           ? parsed.removedPlateUrlsBySpecies
           : {},
       addedPlatesBySpecies:
-        parsed.addedPlatesBySpecies && typeof parsed.addedPlatesBySpecies === 'object'
+        parsed.addedPlatesBySpecies &&
+        typeof parsed.addedPlatesBySpecies === 'object'
           ? parsed.addedPlatesBySpecies
+          : {},
+      editedSpeciesOverrides:
+        parsed.editedSpeciesOverrides &&
+        typeof parsed.editedSpeciesOverrides === 'object'
+          ? parsed.editedSpeciesOverrides
           : {},
       customSpecies: Array.isArray(parsed.customSpecies) ? parsed.customSpecies : [],
     };
@@ -81,18 +99,30 @@ function slugify(value: string): string {
 }
 
 /**
- * Returns the complete, deduplicated list of the 5 official main-bank Fabaceae
- * species currently active in the central "Banco de Dados" repository (minus any
- * user-removed items + user/trusted-source added reference images).
- * Strictly restricted to the 5 species of the Banco Principal.
+ * Returns the complete list of active species in the protected Official Database
+ * ("Banco de Dados Oficial"): built-in official profiles (with any owner edits/plates)
+ * plus any additional official species registered exclusively by the app owner.
  */
 export function getDatabaseProfiles(rootDir: string): ReferenceSpeciesProfile[] {
   const state = loadState(rootDir);
   const removedIds = new Set(state.removedSpeciesIds);
 
-  return REFERENCE_SPECIES_PROFILES.filter(
+  const builtInActive = REFERENCE_SPECIES_PROFILES.filter(
     (profile) => !removedIds.has(profile.id)
   ).map((profile) => {
+    const override = state.editedSpeciesOverrides[profile.id];
+    const mergedBase: ReferenceSpeciesProfile = override
+      ? {
+          ...profile,
+          ...override,
+          id: profile.id,
+          seedTable: {
+            ...profile.seedTable,
+            ...(override.seedTable || {}),
+          },
+        }
+      : profile;
+
     const removedUrls = new Set(state.removedPlateUrlsBySpecies[profile.id] || []);
     const addedPlates = state.addedPlatesBySpecies[profile.id] || [];
     const basePlates = profile.plates.filter((plate) => !removedUrls.has(plate.url));
@@ -102,10 +132,23 @@ export function getDatabaseProfiles(rootDir: string): ReferenceSpeciesProfile[] 
       ...addedPlates.filter((p) => !seenUrls.has(p.url)),
     ];
     return {
-      ...profile,
+      ...mergedBase,
       plates: mergedPlates,
     };
   });
+
+  const customOfficial = state.customSpecies.map((sp) => {
+    const removedUrls = new Set(state.removedPlateUrlsBySpecies[sp.id] || []);
+    const addedPlates = state.addedPlatesBySpecies[sp.id] || [];
+    const basePlates = (sp.plates || []).filter((plate) => !removedUrls.has(plate.url));
+    const seenUrls = new Set(basePlates.map((p) => p.url));
+    return {
+      ...sp,
+      plates: [...basePlates, ...addedPlates.filter((p) => !seenUrls.has(p.url))],
+    };
+  });
+
+  return [...builtInActive, ...customOfficial];
 }
 
 export function getExistingSourceUrlsForSpecies(
@@ -128,8 +171,10 @@ export interface AddSpeciesPayload {
   origin?: string;
   environment?: string;
   reproduction?: string;
+  height?: string;
   leaves?: string;
   flowers?: string;
+  flowering?: string;
   fruits?: string;
   seeds?: string;
   bark?: string;
@@ -145,70 +190,264 @@ function saveBase64PlateToDisk(
   speciesSlug: string,
   imageBase64: string
 ): { url: string; filePath: string } {
+  const safeSlug = slugify(speciesSlug) || 'especie';
   const clean = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
   const buffer = Buffer.from(clean, 'base64');
-  const folderRel = path.join('public', 'assets', 'reference', 'custom', speciesSlug);
-  const folderAbs = path.resolve(rootDir, folderRel);
+
+  const baseCustomDir = path.resolve(rootDir, 'public', 'assets', 'reference', 'custom');
+  const folderAbs = path.resolve(baseCustomDir, safeSlug);
+  if (!folderAbs.startsWith(baseCustomDir + path.sep)) {
+    throw new Error('Caminho de espécie inválido.');
+  }
   if (!fs.existsSync(folderAbs)) {
     fs.mkdirSync(folderAbs, { recursive: true });
   }
+
   const fileName = `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
-  const fileRel = path.join(folderRel, fileName).replace(/\\/g, '/');
-  const fileAbs = path.resolve(rootDir, fileRel);
+  const fileAbs = path.resolve(folderAbs, fileName);
+  if (!fileAbs.startsWith(folderAbs + path.sep)) {
+    throw new Error('Caminho de arquivo inválido.');
+  }
   fs.writeFileSync(fileAbs, buffer);
 
+  const fileRel = path
+    .join('public', 'assets', 'reference', 'custom', safeSlug, fileName)
+    .replace(/\\/g, '/');
+
   // Also mirror into dist/ if a production build folder exists
-  const distFolder = path.resolve(rootDir, 'dist', 'assets', 'reference', 'custom', speciesSlug);
+  const distBaseDir = path.resolve(rootDir, 'dist', 'assets', 'reference', 'custom');
   if (fs.existsSync(path.resolve(rootDir, 'dist'))) {
-    fs.mkdirSync(distFolder, { recursive: true });
-    fs.writeFileSync(path.join(distFolder, fileName), buffer);
+    const distFolder = path.resolve(distBaseDir, safeSlug);
+    if (distFolder.startsWith(distBaseDir + path.sep)) {
+      fs.mkdirSync(distFolder, { recursive: true });
+      fs.writeFileSync(path.join(distFolder, fileName), buffer);
+    }
   }
 
   return {
-    url: `/assets/reference/custom/${speciesSlug}/${fileName}`,
+    url: `/assets/reference/custom/${safeSlug}/${fileName}`,
     filePath: fileRel,
   };
 }
 
 /**
- * Strictly restricted to the 5 official species of the Banco Principal:
- * restores a previously removed main-bank species or attaches a new reference image
- * to one of the 5 species without ever adding external species.
+ * Owner-only operation: adds a new official species to the protected Official Database,
+ * or restores / enriches an existing official species with the same scientific name.
  */
 export function addSpeciesToDatabase(
   rootDir: string,
   payload: AddSpeciesPayload
 ): { species: ReferenceSpeciesProfile; mergedIntoExisting: boolean } {
-  const sci = payload.scientificName.trim();
+  const sci = (payload.scientificName || '').trim();
+  const pop = (payload.popularName || '').trim();
   if (!sci) {
     throw new Error('Nome científico é obrigatório.');
   }
-
-  const builtInMatch = REFERENCE_SPECIES_PROFILES.find(
-    (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
-  );
-  if (!builtInMatch) {
-    throw new Error(
-      'Restrição do Banco Principal: é proibido adicionar espécies fora das 5 oficiais do banco (Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii e Schizolobium parahyba).'
-    );
+  if (!pop) {
+    throw new Error('Nome popular é obrigatório.');
   }
 
   const state = loadState(rootDir);
-  if (state.removedSpeciesIds.includes(builtInMatch.id)) {
-    state.removedSpeciesIds = state.removedSpeciesIds.filter((id) => id !== builtInMatch.id);
-    saveState(rootDir, state);
+
+  // Check if matches one of the built-in official species
+  const builtInMatch = REFERENCE_SPECIES_PROFILES.find(
+    (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
+  );
+  if (builtInMatch) {
+    if (state.removedSpeciesIds.includes(builtInMatch.id)) {
+      state.removedSpeciesIds = state.removedSpeciesIds.filter(
+        (id) => id !== builtInMatch.id
+      );
+      saveState(rootDir, state);
+    }
+    if (payload.imageBase64) {
+      addPlateToDatabaseSpecies(rootDir, builtInMatch.id, {
+        imageBase64: payload.imageBase64,
+        part: payload.imagePart || 'Semente',
+        caption:
+          payload.imageCaption || `Referência oficial — ${builtInMatch.scientificName}`,
+      });
+    }
+    const updated = getDatabaseProfiles(rootDir).find((p) => p.id === builtInMatch.id)!;
+    return { species: updated, mergedIntoExisting: true };
   }
 
+  // Check if matches an existing owner-added official species
+  const existingCustom = state.customSpecies.find(
+    (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
+  );
+  if (existingCustom) {
+    if (payload.imageBase64) {
+      addPlateToDatabaseSpecies(rootDir, existingCustom.id, {
+        imageBase64: payload.imageBase64,
+        part: payload.imagePart || 'Semente',
+        caption:
+          payload.imageCaption || `Referência oficial — ${existingCustom.scientificName}`,
+      });
+    }
+    const updated = getDatabaseProfiles(rootDir).find(
+      (p) => p.id === existingCustom.id
+    )!;
+    return { species: updated, mergedIntoExisting: true };
+  }
+
+  const id = `official-${slugify(sci) || Date.now()}-${Date.now().toString(36)}`;
+  const genus = (payload.genus || sci.split(/\s+/)[0] || '').trim();
+  const origin = (payload.origin || 'Não informada').trim();
+  const environment = (payload.environment || 'Não informado').trim();
+  const seeds = (payload.seeds || 'Não informado').trim();
+
+  const plates: ReferencePlate[] = [];
   if (payload.imageBase64) {
-    addPlateToDatabaseSpecies(rootDir, builtInMatch.id, {
-      imageBase64: payload.imageBase64,
-      part: payload.imagePart || 'Semente',
-      caption: payload.imageCaption || `Referência adicionada — ${builtInMatch.scientificName}`,
+    const saved = saveBase64PlateToDisk(rootDir, slugify(sci) || id, payload.imageBase64);
+    plates.push({
+      part: (payload.imagePart || 'Semente').trim(),
+      caption: (
+        payload.imageCaption || `${payload.imagePart || 'Semente'} — ${sci}`
+      ).trim(),
+      url: saved.url,
+      filePath: saved.filePath,
+      sendToVision: true,
     });
   }
 
-  const updated = getDatabaseProfiles(rootDir).find((p) => p.id === builtInMatch.id)!;
-  return { species: updated, mergedIntoExisting: true };
+  const newOfficial: ReferenceSpeciesProfile = {
+    id,
+    pdfFile: 'Banco de Dados Oficial SementIA',
+    scientificName: sci,
+    popularName: pop,
+    family: (payload.family || 'Fabaceae').trim(),
+    genus,
+    plantType: (payload.plantType || 'Árvore nativa').trim(),
+    origin,
+    environment,
+    reproduction: (payload.reproduction || 'Por sementes').trim(),
+    height: (payload.height || 'Não informado').trim(),
+    leaves: (payload.leaves || 'Não informado').trim(),
+    flowers: (payload.flowers || 'Não informado').trim(),
+    flowering: (payload.flowering || 'Não informado').trim(),
+    fruits: (payload.fruits || 'Não informado').trim(),
+    seeds,
+    bark: (payload.bark || 'Não informado').trim(),
+    seedTable: {
+      origin: (payload.seedTable?.origin || origin).trim(),
+      environment: (payload.seedTable?.environment || environment).trim(),
+      shapeContour: (payload.seedTable?.shapeContour || seeds).trim(),
+      proportion: (payload.seedTable?.proportion || 'Não informado').trim(),
+      thicknessAngle: (payload.seedTable?.thicknessAngle || 'Não informado').trim(),
+      color: (payload.seedTable?.color || 'Não informada').trim(),
+      glossTexture: (payload.seedTable?.glossTexture || 'Não informada').trim(),
+      associatedStructures: (
+        payload.seedTable?.associatedStructures || 'Não informada'
+      ).trim(),
+    },
+    seedMorphologyGuide: seeds,
+    otherPartsDifferentiation: `${payload.leaves || ''} ${payload.fruits || ''}`.trim() || 'Não informado',
+    differentialDiagnosis: (
+      payload.differentialDiagnosis ||
+      'Espécie cadastrada pelo dono no Banco de Dados Oficial do SementIA.'
+    ).trim(),
+    authorizedSources: AUTHORIZED_PORTALS,
+    plates,
+  };
+
+  state.customSpecies.push(newOfficial);
+  saveState(rootDir, state);
+  return { species: newOfficial, mergedIntoExisting: false };
+}
+
+/**
+ * Owner-only operation: edits metadata/descriptions of an official species.
+ */
+export function updateSpeciesInDatabase(
+  rootDir: string,
+  speciesId: string,
+  payload: Partial<AddSpeciesPayload>
+): ReferenceSpeciesProfile {
+  const state = loadState(rootDir);
+
+  const builtInTarget = REFERENCE_SPECIES_PROFILES.find((p) => p.id === speciesId);
+  if (builtInTarget) {
+    const prevOverride = state.editedSpeciesOverrides[speciesId] || {};
+    const nextOrigin = payload.origin?.trim() || prevOverride.origin || builtInTarget.origin;
+    const nextEnv =
+      payload.environment?.trim() || prevOverride.environment || builtInTarget.environment;
+    const nextSeeds = payload.seeds?.trim() || prevOverride.seeds || builtInTarget.seeds;
+
+    state.editedSpeciesOverrides[speciesId] = {
+      ...prevOverride,
+      ...(payload.scientificName?.trim()
+        ? { scientificName: payload.scientificName.trim() }
+        : {}),
+      ...(payload.popularName?.trim() ? { popularName: payload.popularName.trim() } : {}),
+      ...(payload.family?.trim() ? { family: payload.family.trim() } : {}),
+      ...(payload.genus?.trim() ? { genus: payload.genus.trim() } : {}),
+      ...(payload.plantType?.trim() ? { plantType: payload.plantType.trim() } : {}),
+      origin: nextOrigin,
+      environment: nextEnv,
+      ...(payload.reproduction?.trim()
+        ? { reproduction: payload.reproduction.trim() }
+        : {}),
+      ...(payload.height?.trim() ? { height: payload.height.trim() } : {}),
+      ...(payload.leaves?.trim() ? { leaves: payload.leaves.trim() } : {}),
+      ...(payload.flowers?.trim() ? { flowers: payload.flowers.trim() } : {}),
+      ...(payload.flowering?.trim() ? { flowering: payload.flowering.trim() } : {}),
+      ...(payload.fruits?.trim() ? { fruits: payload.fruits.trim() } : {}),
+      seeds: nextSeeds,
+      ...(payload.bark?.trim() ? { bark: payload.bark.trim() } : {}),
+      ...(payload.differentialDiagnosis?.trim()
+        ? { differentialDiagnosis: payload.differentialDiagnosis.trim() }
+        : {}),
+      seedTable: {
+        ...builtInTarget.seedTable,
+        ...(prevOverride.seedTable || {}),
+        ...(payload.seedTable || {}),
+        origin: payload.seedTable?.origin?.trim() || nextOrigin,
+        environment: payload.seedTable?.environment?.trim() || nextEnv,
+      },
+    };
+    saveState(rootDir, state);
+    return getDatabaseProfiles(rootDir).find((p) => p.id === speciesId)!;
+  }
+
+  const customIdx = state.customSpecies.findIndex((sp) => sp.id === speciesId);
+  if (customIdx === -1) {
+    throw new Error('Espécie não encontrada no Banco de Dados Oficial.');
+  }
+
+  const current = state.customSpecies[customIdx];
+  const nextOrigin = payload.origin?.trim() || current.origin;
+  const nextEnv = payload.environment?.trim() || current.environment;
+  const nextSeeds = payload.seeds?.trim() || current.seeds;
+
+  state.customSpecies[customIdx] = {
+    ...current,
+    scientificName: payload.scientificName?.trim() || current.scientificName,
+    popularName: payload.popularName?.trim() || current.popularName,
+    family: payload.family?.trim() || current.family,
+    genus: payload.genus?.trim() || current.genus,
+    plantType: payload.plantType?.trim() || current.plantType,
+    origin: nextOrigin,
+    environment: nextEnv,
+    reproduction: payload.reproduction?.trim() || current.reproduction,
+    height: payload.height?.trim() || current.height,
+    leaves: payload.leaves?.trim() || current.leaves,
+    flowers: payload.flowers?.trim() || current.flowers,
+    flowering: payload.flowering?.trim() || current.flowering,
+    fruits: payload.fruits?.trim() || current.fruits,
+    seeds: nextSeeds,
+    bark: payload.bark?.trim() || current.bark,
+    differentialDiagnosis:
+      payload.differentialDiagnosis?.trim() || current.differentialDiagnosis,
+    seedTable: {
+      ...current.seedTable,
+      ...(payload.seedTable || {}),
+      origin: payload.seedTable?.origin?.trim() || nextOrigin,
+      environment: payload.seedTable?.environment?.trim() || nextEnv,
+    },
+  };
+  saveState(rootDir, state);
+  return getDatabaseProfiles(rootDir).find((p) => p.id === speciesId)!;
 }
 
 export function addPlateToDatabaseSpecies(
@@ -222,14 +461,14 @@ export function addPlateToDatabaseSpecies(
     contentHash?: string;
   }
 ): { plate: ReferencePlate; duplicate: boolean } {
-  const builtInTarget = REFERENCE_SPECIES_PROFILES.find((p) => p.id === speciesId);
-  if (!builtInTarget) {
-    throw new Error(
-      'Apenas as 5 espécies oficiais do Banco Principal podem receber novas imagens de referência.'
-    );
+  const state = loadState(rootDir);
+  const target =
+    REFERENCE_SPECIES_PROFILES.find((p) => p.id === speciesId) ||
+    state.customSpecies.find((p) => p.id === speciesId);
+  if (!target) {
+    throw new Error('Espécie não encontrada no Banco de Dados Oficial.');
   }
 
-  const state = loadState(rootDir);
   const existingList = state.addedPlatesBySpecies[speciesId] || [];
 
   const clean = input.imageBase64.includes(',')
@@ -239,7 +478,6 @@ export function addPlateToDatabaseSpecies(
     input.contentHash ||
     crypto.createHash('sha256').update(Buffer.from(clean, 'base64')).digest('hex');
 
-  // Prevent exact duplicates by sourceUrl or SHA-256 content hash
   const duplicatePlate = existingList.find(
     (p) =>
       (input.sourceUrl && p.sourceUrl === input.sourceUrl) ||
@@ -249,13 +487,13 @@ export function addPlateToDatabaseSpecies(
     return { plate: duplicatePlate, duplicate: true };
   }
 
-  const speciesSlug = slugify(builtInTarget.scientificName) || speciesId;
+  const speciesSlug = slugify(target.scientificName) || speciesId;
   const saved = saveBase64PlateToDisk(rootDir, speciesSlug, input.imageBase64);
   const plate: StoredAddedPlate = {
     part: input.part?.trim() || 'Semente',
     caption:
       input.caption?.trim() ||
-      `${input.part?.trim() || 'Referência'} — ${builtInTarget.scientificName}`,
+      `${input.part?.trim() || 'Referência'} — ${target.scientificName}`,
     url: saved.url,
     filePath: saved.filePath,
     sendToVision: true,
@@ -300,7 +538,9 @@ export function removePlateFromDatabaseSpecies(
   const state = loadState(rootDir);
   const customAdded = state.addedPlatesBySpecies[speciesId] || [];
   if (customAdded.some((p) => p.url === plateUrl)) {
-    state.addedPlatesBySpecies[speciesId] = customAdded.filter((p) => p.url !== plateUrl);
+    state.addedPlatesBySpecies[speciesId] = customAdded.filter(
+      (p) => p.url !== plateUrl
+    );
     saveState(rootDir, state);
     return true;
   }
@@ -327,5 +567,6 @@ export function restoreBuiltInDatabaseDefaults(rootDir: string): void {
   const state = loadState(rootDir);
   state.removedSpeciesIds = [];
   state.removedPlateUrlsBySpecies = {};
+  state.editedSpeciesOverrides = {};
   saveState(rootDir, state);
 }
