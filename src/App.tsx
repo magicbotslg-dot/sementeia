@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Crown, Loader2, LogOut, ShieldCheck } from 'lucide-react';
 import { AccountAuthView } from './components/AccountAuthView';
 import { BottomNav } from './components/BottomNav';
@@ -16,6 +16,7 @@ import {
   DEFAULT_ARBORETUM_WHATSAPP,
   DEFAULT_DATABASE_SOURCES,
 } from './data/arboretumCatalog';
+import { INFO_TOPICS } from './data/infoTopics';
 import type {
   AccountWorkspaceData,
   ActiveTab,
@@ -28,6 +29,13 @@ import type {
   PersonalSpeciesItem,
   SpeciesRecord,
 } from './types/species';
+import {
+  clearFixedDeviceSession,
+  loadAppNavigation,
+  loadFixedDeviceSession,
+  saveAppNavigation,
+  saveFixedDeviceSession,
+} from './utils/sessionPersistence';
 
 interface ActiveSpeciesSelection {
   species: SpeciesRecord;
@@ -90,19 +98,35 @@ function mapPersonalItemToSpeciesRecord(
 }
 
 export default function App() {
-  // Auth state held strictly in React memory (never stored in localStorage/sessionStorage)
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [authAccount, setAuthAccount] = useState<AuthAccountInfo | null>(null);
+  // Fixed device session hydrated immediately so reloads & mobile app switches never lose the active account
+  const initialSession = useRef(loadFixedDeviceSession()).current;
+  const initialNav = useRef(
+    initialSession ? loadAppNavigation(initialSession.account.accountId) : null
+  ).current;
+
+  const [authLoading, setAuthLoading] = useState(!initialSession);
+  const [authToken, setAuthToken] = useState<string | null>(initialSession?.token ?? null);
+  const [authAccount, setAuthAccount] = useState<AuthAccountInfo | null>(
+    initialSession?.account ?? null
+  );
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState('magicbotslg@gmail.com');
   const [ownerConfigured, setOwnerConfigured] = useState(false);
   const [ownerManagedByEnv, setOwnerManagedByEnv] = useState(false);
 
-  // Navigation & UI state
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [selectedTopic, setSelectedTopic] = useState<InfoTopic | null>(null);
-  const [selectedSpecies, setSelectedSpecies] = useState<ActiveSpeciesSelection | null>(null);
-  const [showDbModal, setShowDbModal] = useState(false);
+  // Navigation & UI state (hydrated per account so returning from another mobile app resumes exact screen)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialNav?.activeTab ?? 'home');
+  const [selectedTopic, setSelectedTopic] = useState<InfoTopic | null>(() =>
+    initialNav?.selectedTopicId
+      ? INFO_TOPICS.find((t) => t.id === initialNav.selectedTopicId) ?? null
+      : null
+  );
+  const [selectedSpecies, setSelectedSpecies] = useState<ActiveSpeciesSelection | null>(
+    initialNav?.selectedSpecies ?? null
+  );
+  const [showDbModal, setShowDbModal] = useState(Boolean(initialNav?.showDbModal));
+  const hasRestoredScrollRef = useRef(false);
+  const isFirstNavEffectRef = useRef(true);
 
   // Official database (read-only for common users, owner-editable)
   const [databaseItems, setDatabaseItems] = useState<DatabaseSpeciesItem[]>([]);
@@ -117,6 +141,48 @@ export default function App() {
     DEFAULT_ARBORETUM_WHATSAPP
   );
 
+  const persistCurrentNavigation = useCallback(
+    (scrollOverride?: number) => {
+      if (!authAccount) return;
+      const scrollY =
+        typeof scrollOverride === 'number'
+          ? scrollOverride
+          : typeof window !== 'undefined'
+            ? window.scrollY
+            : 0;
+      saveAppNavigation(authAccount.accountId, {
+        activeTab,
+        selectedTopicId: selectedTopic?.id ?? null,
+        selectedSpecies,
+        showDbModal,
+        scrollY,
+      });
+    },
+    [authAccount, activeTab, selectedTopic, selectedSpecies, showDbModal]
+  );
+
+  useEffect(() => {
+    persistCurrentNavigation();
+  }, [persistCurrentNavigation]);
+
+  useEffect(() => {
+    if (!authAccount) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        persistCurrentNavigation();
+      }
+    };
+    const handlePageHide = () => {
+      persistCurrentNavigation();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [authAccount, persistCurrentNavigation]);
+
   const refreshAuthStatus = useCallback(async () => {
     try {
       const res = await fetch('/api/auth/status', {
@@ -129,12 +195,18 @@ export default function App() {
       setOwnerEmail(data.ownerEmail || 'magicbotslg@gmail.com');
       setOwnerConfigured(Boolean(data.ownerConfigured));
       setOwnerManagedByEnv(Boolean(data.ownerManagedByEnv));
-      if (authToken && !data.authenticated) {
+
+      if (authToken && data.authenticated && data.account) {
+        setAuthAccount(data.account);
+        saveFixedDeviceSession(data.account, authToken);
+      } else if (authToken && data.authenticated === false) {
+        // Server explicitly rejected an invalid/revoked token
+        clearFixedDeviceSession();
         setAuthToken(null);
         setAuthAccount(null);
       }
     } catch {
-      // Keep current state if temporarily unreachable
+      // Never log out or switch accounts if temporarily offline or switching mobile apps
     } finally {
       setAuthLoading(false);
     }
@@ -157,37 +229,41 @@ export default function App() {
     }
   }, []);
 
-  const refreshAccountWorkspace = useCallback(async (tokenOverride?: string | null) => {
-    const activeToken = tokenOverride ?? authToken;
-    if (!activeToken) return;
-    try {
-      const res = await fetch('/api/account/workspace', {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${activeToken}`,
-        },
-      });
-      if (res.status === 401) {
-        setAuthToken(null);
-        setAuthAccount(null);
-        setPersonalSpecies([]);
-        setGallery([]);
-        return;
+  const refreshAccountWorkspace = useCallback(
+    async (tokenOverride?: string | null) => {
+      const activeToken = tokenOverride ?? authToken;
+      if (!activeToken) return;
+      try {
+        const res = await fetch('/api/account/workspace', {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${activeToken}`,
+          },
+        });
+        if (res.status === 401) {
+          clearFixedDeviceSession();
+          setAuthToken(null);
+          setAuthAccount(null);
+          setPersonalSpecies([]);
+          setGallery([]);
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as AccountWorkspaceData;
+        setPersonalSpecies(Array.isArray(data.personalSpecies) ? data.personalSpecies : []);
+        setGallery(Array.isArray(data.gallery) ? data.gallery : []);
+        setDatabaseSources(
+          Array.isArray(data.databaseSources) && data.databaseSources.length > 0
+            ? data.databaseSources
+            : DEFAULT_DATABASE_SOURCES
+        );
+        setArboretumWhatsApp(data.arboretumWhatsApp || DEFAULT_ARBORETUM_WHATSAPP);
+      } catch {
+        // Keep last known account workspace if temporarily offline
       }
-      if (!res.ok) return;
-      const data = (await res.json()) as AccountWorkspaceData;
-      setPersonalSpecies(Array.isArray(data.personalSpecies) ? data.personalSpecies : []);
-      setGallery(Array.isArray(data.gallery) ? data.gallery : []);
-      setDatabaseSources(
-        Array.isArray(data.databaseSources) && data.databaseSources.length > 0
-          ? data.databaseSources
-          : DEFAULT_DATABASE_SOURCES
-      );
-      setArboretumWhatsApp(data.arboretumWhatsApp || DEFAULT_ARBORETUM_WHATSAPP);
-    } catch {
-      // Keep last known account workspace if temporarily offline
-    }
-  }, [authToken]);
+    },
+    [authToken]
+  );
 
   useEffect(() => {
     if (authAccount && authToken) {
@@ -196,43 +272,49 @@ export default function App() {
     }
   }, [authAccount, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
 
+  // Only switches the fixed device account when the user explicitly completes login/register
   const handleAuthenticated = (account: AuthAccountInfo, token: string) => {
-    // Wipe any previous view state cleanly before loading the signed-in account's box
-    setSelectedSpecies(null);
-    setSelectedTopic(null);
-    setActiveTab('home');
+    const previousToken = authToken;
+    const previousAccountId = authAccount?.accountId;
+
+    // Persist new fixed device session immediately
+    saveFixedDeviceSession(account, token);
+
+    // Revoke previous session token in background when explicitly changing to another session
+    if (previousToken && previousToken !== token) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${previousToken}` },
+      }).catch(() => {
+        // Ignore network failure while revoking previous token
+      });
+    }
+
+    // Restore the newly signed-in account's own saved navigation state (isolated per accountId)
+    const savedNav =
+      previousAccountId !== account.accountId ? loadAppNavigation(account.accountId) : null;
+
+    setSelectedSpecies(savedNav?.selectedSpecies ?? null);
+    setSelectedTopic(
+      savedNav?.selectedTopicId
+        ? INFO_TOPICS.find((t) => t.id === savedNav.selectedTopicId) ?? null
+        : null
+    );
+    setActiveTab(savedNav?.activeTab ?? 'home');
+    setShowDbModal(Boolean(savedNav?.showDbModal));
     setPersonalSpecies([]);
     setGallery([]);
     setDatabaseSources(DEFAULT_DATABASE_SOURCES);
     setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
     setAuthToken(token);
     setAuthAccount(account);
+    setIsSwitchingAccount(false);
   };
 
-  const handleSwitchAccount = async () => {
-    const currentToken = authToken;
-    // Immediately clear sensitive in-memory state so nothing ever leaks between accounts
-    setAuthToken(null);
-    setAuthAccount(null);
-    setPersonalSpecies([]);
-    setGallery([]);
-    setDatabaseSources(DEFAULT_DATABASE_SOURCES);
-    setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
-    setSelectedSpecies(null);
-    setSelectedTopic(null);
-    setShowDbModal(false);
-    setActiveTab('home');
-
-    if (currentToken) {
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${currentToken}` },
-        });
-      } catch {
-        // Ignore network error on logout
-      }
-    }
+  // Manual trigger: opens account switcher WITHOUT signing out or clearing the active fixed account
+  const handleOpenAccountSwitcher = () => {
+    persistCurrentNavigation();
+    setIsSwitchingAccount(true);
     void refreshAuthStatus();
   };
 
@@ -250,13 +332,28 @@ export default function App() {
     [databaseSources]
   );
 
+  // Restore saved scroll position once on reload/app resume; scroll to top only on explicit navigation
   useEffect(() => {
+    if (isFirstNavEffectRef.current) {
+      isFirstNavEffectRef.current = false;
+      if (!hasRestoredScrollRef.current && initialNav?.scrollY && initialNav.scrollY > 0) {
+        hasRestoredScrollRef.current = true;
+        window.requestAnimationFrame(() => {
+          try {
+            window.scrollTo(0, initialNav.scrollY || 0);
+          } catch {
+            // Ignore scroll errors
+          }
+        });
+      }
+      return;
+    }
     try {
       window.scrollTo(0, 0);
     } catch {
       // Ignore scroll errors in restricted mobile WebViews
     }
-  }, [activeTab, selectedTopic, selectedSpecies]);
+  }, [activeTab, selectedTopic, selectedSpecies, initialNav]);
 
   const handleSelectTab = (tab: ActiveTab) => {
     setSelectedTopic(null);
@@ -486,19 +583,25 @@ export default function App() {
             </p>
           </div>
         </main>
-      ) : !authAccount || !authToken ? (
+      ) : !authAccount || !authToken || isSwitchingAccount ? (
         <main className="relative z-10 flex-1">
           <AccountAuthView
             ownerEmail={ownerEmail}
             ownerConfigured={ownerConfigured}
             ownerManagedByEnv={ownerManagedByEnv}
+            currentAccount={isSwitchingAccount ? authAccount : null}
+            onCancelSwitch={
+              isSwitchingAccount && authAccount
+                ? () => setIsSwitchingAccount(false)
+                : undefined
+            }
             onAuthenticated={handleAuthenticated}
             onRefreshStatus={refreshAuthStatus}
           />
         </main>
       ) : (
         <>
-          {/* Compact Top Account Session Bar — Always shows which isolated account box is active */}
+          {/* Compact Top Account Session Bar — Always shows which fixed device account is active */}
           <div className="relative z-20 mx-auto w-full max-w-6xl px-4 sm:px-6 pt-2.5">
             <div className="rounded-2xl bg-[#1A1F1B]/92 border border-[#5E4533] px-3.5 py-2 flex items-center justify-between gap-2.5 shadow-sm">
               <div className="flex items-center gap-2 min-w-0">
@@ -524,20 +627,20 @@ export default function App() {
                   </p>
                   <p className="text-[10px] text-[#8CE05F] truncate">
                     {authAccount.role === 'owner'
-                      ? 'Conta do Dono · Banco Oficial editável + Caixa pessoal'
-                      : 'Conta individual · Caixa isolada (Banco Oficial somente leitura)'}
+                      ? 'Conta do Dono fixa neste aparelho · Banco Oficial + Minha Galeria'
+                      : 'Conta fixa neste aparelho · Minha Galeria isolada'}
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => void handleSwitchAccount()}
+                onClick={handleOpenAccountSwitcher}
                 className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                aria-label="Trocar de conta ou sair"
+                aria-label="Trocar de conta"
               >
                 <LogOut className="w-3.5 h-3.5 text-[#8CE05F]" />
-                <span>Trocar conta</span>
+                <span>Trocar de conta</span>
               </button>
             </div>
           </div>
@@ -560,23 +663,23 @@ export default function App() {
               <HomeView
                 catalog={fullCatalog}
                 databaseSpeciesCount={databaseItems.length || 5}
-                personalSpeciesCount={personalSpecies.length}
                 onSelectSpecies={handleSelectSpeciesFromHome}
                 onSelectTopic={(topic) => setSelectedTopic(topic)}
                 onOpenDatabaseTab={() => handleSelectTab('database')}
               />
             ) : activeTab === 'scan' ? (
               <ScanView
+                key={authAccount.accountId}
+                accountId={authAccount.accountId}
                 catalog={fullCatalog}
                 enabledDatabaseNames={enabledDatabaseNames}
                 onSpeciesIdentified={handleSpeciesIdentified}
               />
             ) : activeTab === 'database' ? (
               <DatabaseView
+                key={authAccount.accountId}
                 account={authAccount}
                 authToken={authToken}
-                personalSpecies={personalSpecies}
-                onPersonalSpeciesChanged={() => refreshAccountWorkspace()}
                 onOpenExternalConfig={() => setShowDbModal(true)}
                 onDatabaseMutated={() => void refreshOfficialDatabase()}
               />

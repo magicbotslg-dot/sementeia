@@ -24,10 +24,16 @@ import type {
   SpeciesRecord,
   VerificationFailureReport,
 } from '../types/species';
+import {
+  clearScanState,
+  loadScanState,
+  saveScanState,
+} from '../utils/sessionPersistence';
 import { compressImageToDataUrl } from '../utils/storage';
 import { BrandLogo, CameraLeafIcon } from './BrandLogo';
 
 interface ScanViewProps {
+  accountId: string;
   catalog: SpeciesRecord[];
   enabledDatabaseNames: string[];
   onSpeciesIdentified: (species: SpeciesRecord, capturedImage: string) => void;
@@ -38,6 +44,7 @@ interface ScanViewProps {
  * operando em modo de verificação exclusiva nos PDFs de referência.
  */
 export const ScanView: React.FC<ScanViewProps> = ({
+  accountId,
   catalog,
   enabledDatabaseNames,
   onSpeciesIdentified,
@@ -48,44 +55,142 @@ export const ScanView: React.FC<ScanViewProps> = ({
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const requestIdRef = useRef(0);
 
+  const initialSaved = useRef(loadScanState(accountId)).current;
+
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraReady, setCameraReady] = useState(false);
   const [isRequestingCamera, setIsRequestingCamera] = useState(false);
   const [cameraFlash, setCameraFlash] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [capturedImage, setCapturedImage] = useState<string | null>(
+    initialSaved?.capturedImage ?? null
+  );
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisPhase, setAnalysisPhase] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verificationReport, setVerificationReport] =
-    useState<VerificationFailureReport | null>(null);
+    useState<VerificationFailureReport | null>(
+      initialSaved?.verificationReport ?? null
+    );
   const [referencePdfCount, setReferencePdfCount] = useState<number | null>(null);
   const [referenceSpeciesNames, setReferenceSpeciesNames] = useState<string[]>([]);
-  const [fabaceaeQuery, setFabaceaeQuery] = useState('');
+  const [fabaceaeQuery, setFabaceaeQuery] = useState(initialSaved?.fabaceaeQuery ?? '');
   const [searchingFabaceae, setSearchingFabaceae] = useState(false);
   const [customFabaceaeResult, setCustomFabaceaeResult] = useState<{
     searched: string;
     record: FabaceaeLiveRecord | null;
-  } | null>(null);
+  } | null>(initialSaved?.customFabaceaeResult ?? null);
 
   // Interactive Stage 2: "Pedir identificação nos sites autorizados (FABACEAE)"
-  const [externalPanelOpen, setExternalPanelOpen] = useState(false);
+  const [externalPanelOpen, setExternalPanelOpen] = useState(
+    initialSaved?.externalPanelOpen ?? false
+  );
   const [selectedStructure, setSelectedStructure] = useState<
     'Semente' | 'Folha' | 'Flor' | 'Fruto / Vagem' | 'Casca / Ramo'
-  >('Semente');
-  const [jabotSession, setJabotSession] = useState<JabotSessionInfo | null>(null);
+  >(initialSaved?.selectedStructure ?? 'Semente');
+  const [jabotSession, setJabotSession] = useState<JabotSessionInfo | null>(
+    initialSaved?.jabotSession ?? null
+  );
   const [loadingJabotSession, setLoadingJabotSession] = useState(false);
   const [jabotSessionError, setJabotSessionError] = useState<string | null>(null);
-  const [jabotGenus, setJabotGenus] = useState('');
-  const [jabotSpecies, setJabotSpecies] = useState('');
-  const [jabotCaptchaCode, setJabotCaptchaCode] = useState('');
-  const [jabotWithImageOnly, setJabotWithImageOnly] = useState(true);
+  const [jabotGenus, setJabotGenus] = useState(initialSaved?.jabotGenus ?? '');
+  const [jabotSpecies, setJabotSpecies] = useState(initialSaved?.jabotSpecies ?? '');
+  const [jabotCaptchaCode, setJabotCaptchaCode] = useState(
+    initialSaved?.jabotCaptchaCode ?? ''
+  );
+  const [jabotWithImageOnly, setJabotWithImageOnly] = useState(
+    initialSaved?.jabotWithImageOnly ?? true
+  );
   const [queryingJabot, setQueryingJabot] = useState(false);
-  const [jabotResults, setJabotResults] = useState<JabotSpecimenRecord[]>([]);
-  const [jabotQueriedOnce, setJabotQueriedOnce] = useState(false);
+  const [jabotResults, setJabotResults] = useState<JabotSpecimenRecord[]>(
+    initialSaved?.jabotResults ?? []
+  );
+  const [jabotQueriedOnce, setJabotQueriedOnce] = useState(
+    initialSaved?.jabotQueriedOnce ?? false
+  );
   const [jabotQueryError, setJabotQueryError] = useState<string | null>(null);
-  const [jabotRefloraRecord, setJabotRefloraRecord] = useState<FabaceaeLiveRecord | null>(null);
-  const [photoGuideOpen, setPhotoGuideOpen] = useState(true);
+  const [jabotRefloraRecord, setJabotRefloraRecord] = useState<FabaceaeLiveRecord | null>(
+    initialSaved?.jabotRefloraRecord ?? null
+  );
+  const [photoGuideOpen, setPhotoGuideOpen] = useState(
+    initialSaved?.photoGuideOpen ?? true
+  );
+
+  const persistScanProgress = useCallback(() => {
+    const hasMeaningfulProgress =
+      Boolean(capturedImage) ||
+      Boolean(verificationReport) ||
+      externalPanelOpen ||
+      jabotGenus.trim().length > 0 ||
+      jabotSpecies.trim().length > 0 ||
+      jabotCaptchaCode.trim().length > 0 ||
+      jabotResults.length > 0 ||
+      jabotQueriedOnce ||
+      Boolean(jabotRefloraRecord) ||
+      fabaceaeQuery.trim().length > 0 ||
+      Boolean(customFabaceaeResult);
+
+    if (!hasMeaningfulProgress) {
+      clearScanState(accountId);
+      return;
+    }
+
+    saveScanState(accountId, {
+      capturedImage,
+      verificationReport,
+      externalPanelOpen,
+      selectedStructure,
+      jabotSession,
+      jabotGenus,
+      jabotSpecies,
+      jabotCaptchaCode,
+      jabotWithImageOnly,
+      jabotResults,
+      jabotQueriedOnce,
+      jabotRefloraRecord,
+      fabaceaeQuery,
+      customFabaceaeResult,
+      photoGuideOpen,
+    });
+  }, [
+    accountId,
+    capturedImage,
+    verificationReport,
+    externalPanelOpen,
+    selectedStructure,
+    jabotSession,
+    jabotGenus,
+    jabotSpecies,
+    jabotCaptchaCode,
+    jabotWithImageOnly,
+    jabotResults,
+    jabotQueriedOnce,
+    jabotRefloraRecord,
+    fabaceaeQuery,
+    customFabaceaeResult,
+    photoGuideOpen,
+  ]);
+
+  useEffect(() => {
+    persistScanProgress();
+  }, [persistScanProgress]);
+
+  useEffect(() => {
+    const handleFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        persistScanProgress();
+      }
+    };
+    const handlePageHide = () => {
+      persistScanProgress();
+    };
+    document.addEventListener('visibilitychange', handleFlush);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleFlush);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [persistScanProgress]);
 
   useEffect(() => {
     let active = true;
@@ -280,14 +385,14 @@ export const ScanView: React.FC<ScanViewProps> = ({
   );
 
   useEffect(() => {
-    if (!capturedImage) {
+    if (!capturedImage && !verificationReport) {
       void startCamera(facingMode);
     }
     return () => {
       requestIdRef.current += 1;
       stopCamera();
     };
-  }, [facingMode, capturedImage, startCamera, stopCamera]);
+  }, [facingMode, capturedImage, verificationReport, startCamera, stopCamera]);
 
   const resetExternalSearchState = () => {
     setExternalPanelOpen(false);
@@ -496,6 +601,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
           };
 
       const galleryThumb = await compressImageToDataUrl(compressedDataUrl, 720, 0.78);
+      clearScanState(accountId);
       onSpeciesIdentified(resolvedSpecies, galleryThumb);
     } catch (err: unknown) {
       const msg =
@@ -570,6 +676,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
     setVerificationReport(null);
     resetExternalSearchState();
     setPhotoGuideOpen(true);
+    clearScanState(accountId);
   };
 
   const loadJabotSession = async () => {

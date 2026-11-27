@@ -8,3 +8,5 @@ coverage/
 !.env.example
 data/accounts/
 data/accounts_index.json
+data/.session_secret
+

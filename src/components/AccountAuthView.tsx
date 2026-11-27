@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   Crown,
   KeyRound,
   Loader2,
@@ -15,6 +16,8 @@ interface AccountAuthViewProps {
   ownerEmail: string;
   ownerConfigured: boolean;
   ownerManagedByEnv: boolean;
+  currentAccount?: AuthAccountInfo | null;
+  onCancelSwitch?: () => void;
   onAuthenticated: (account: AuthAccountInfo, token: string) => void;
   onRefreshStatus: () => Promise<void>;
 }
@@ -25,6 +28,8 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
   ownerEmail,
   ownerConfigured,
   ownerManagedByEnv,
+  currentAccount,
+  onCancelSwitch,
   onAuthenticated,
   onRefreshStatus,
 }) => {
@@ -162,12 +167,36 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-md space-y-5">
+        {/* Active Fixed Account Return Bar during manual account switch */}
+        {currentAccount && onCancelSwitch && (
+          <div className="rounded-2xl bg-[#1A1F1B]/95 border border-[#4EA832]/70 px-4 py-3 flex items-center justify-between gap-3 shadow-md">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#8CE05F] uppercase tracking-[0.04em]">
+                Trocar de conta
+              </p>
+              <p className="text-xs text-[#E2D8CA] truncate">
+                Conta fixa atual: <strong className="text-[#F7F6F2]">{currentAccount.displayName}</strong> ({currentAccount.username})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCancelSwitch}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#8CE05F]" />
+              <span>Voltar</span>
+            </button>
+          </div>
+        )}
+
         {/* Brand Header */}
         <div className="rounded-[28px] bg-[#1C201B]/95 border-2 border-[#5E4533] px-6 py-6 shadow-[0_14px_38px_rgba(0,0,0,0.45)]">
           <div className="flex flex-col items-center">
             <BrandLogo centered />
             <p className="mt-3 text-center text-xs text-[#E2D8CA]/90 leading-relaxed max-w-xs">
-              Acesse sua conta individual para manter sua <strong className="text-[#F7F6F2]">Minha Galeria</strong> e seu <strong className="text-[#8CE05F]">Banco de Dados Pessoal</strong> isolados e protegidos.
+              {currentAccount
+                ? 'Sua conta atual permanece ativa neste aparelho até você concluir o login com outra conta.'
+                : 'Acesse sua conta individual para mantê-la fixa neste aparelho com sua Minha Galeria isolada e protegida.'}
             </p>
           </div>
 
@@ -481,7 +510,7 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
           <div className="flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-[#6BD148] shrink-0 mt-0.5" />
             <p>
-              <strong className="text-[#F7F6F2]">Caixa individual isolada:</strong> espécies pessoais, fotos e registros da Minha Galeria ficam visíveis apenas na sua conta.
+              <strong className="text-[#F7F6F2]">Conta fixa e galeria isolada:</strong> sua conta permanece conectada neste aparelho e sua Minha Galeria fica visível apenas para você.
             </p>
           </div>
           <div className="flex items-start gap-2">

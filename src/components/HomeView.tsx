@@ -13,7 +13,6 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface HomeViewProps {
   catalog: SpeciesRecord[];
   databaseSpeciesCount: number;
-  personalSpeciesCount: number;
   onSelectSpecies: (species: SpeciesRecord) => void;
   onSelectTopic: (topic: InfoTopic) => void;
   onOpenDatabaseTab: () => void;
@@ -22,7 +21,6 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   catalog,
   databaseSpeciesCount,
-  personalSpeciesCount,
   onSelectSpecies,
   onSelectTopic,
   onOpenDatabaseTab,
@@ -235,10 +233,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               id="section-catalogo"
               className="font-display font-bold text-sm text-[#F7F6F2]"
             >
-              Banco Oficial ({databaseSpeciesCount}) · Meu Banco Pessoal ({personalSpeciesCount})
+              Banco de Dados Oficial ({databaseSpeciesCount})
             </h2>
             <p className="text-xs text-[#E2D8CA]/85 mt-0.5">
-              Consulte as espécies oficiais protegidas e gerencie seu banco pessoal isolado na sua conta.
+              Consulte as espécies, pranchas fotográficas e características oficiais cadastradas no SementIA.
             </p>
           </div>
           <button

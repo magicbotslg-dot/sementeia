@@ -119,14 +119,41 @@ interface SessionPayload {
 
 const DEFAULT_WHATSAPP = '5573999558214';
 const DEFAULT_OWNER_EMAIL = 'magicbotslg@gmail.com';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 180; // 180 days (fixed device session)
 const MAX_IMAGE_DATA_URL_LENGTH = 3_000_000;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 const SAFE_ACCOUNT_ID_RE = /^(owner_primary|usr_[a-f0-9]{16})$/;
 
-const SESSION_SECRET =
-  process.env.SEMENTIA_SESSION_SECRET?.trim() ||
-  crypto.randomBytes(32).toString('hex');
+let cachedSessionSecret: string | null = null;
+
+function getSessionSecret(rootDir?: string): string {
+  const envSecret = process.env.SEMENTIA_SESSION_SECRET?.trim();
+  if (envSecret) return envSecret;
+  if (cachedSessionSecret) return cachedSessionSecret;
+
+  const baseDir = rootDir || process.cwd();
+  const secretPath = path.resolve(baseDir, 'data', '.session_secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const stored = fs.readFileSync(secretPath, 'utf-8').trim();
+      if (stored.length >= 32) {
+        cachedSessionSecret = stored;
+        return cachedSessionSecret;
+      }
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    const dir = path.dirname(secretPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(secretPath, generated, { encoding: 'utf-8', mode: 0o600 });
+    cachedSessionSecret = generated;
+    return cachedSessionSecret;
+  } catch {
+    cachedSessionSecret = crypto.randomBytes(32).toString('hex');
+    return cachedSessionSecret;
+  }
+}
 
 const revokedTokenIds = new Set<string>();
 
@@ -317,7 +344,7 @@ export function createSessionToken(account: PublicAccountInfo): string {
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encodedPayload)
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
@@ -334,7 +361,7 @@ export function verifySessionToken(
   if (!encodedPayload || !signature) return null;
 
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret(rootDir))
     .update(encodedPayload)
     .digest('base64url');
 

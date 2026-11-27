@@ -5,13 +5,10 @@ import {
   Database,
   Download,
   ExternalLink,
-  FolderLock,
   Globe,
   ImagePlus,
   Loader2,
   Lock,
-  Pencil,
-  Plus,
   RotateCcw,
   Search,
   Settings2,
@@ -21,16 +18,17 @@ import {
 import type {
   AuthAccountInfo,
   DatabaseSpeciesItem,
-  PersonalSpeciesItem,
 } from '../types/species';
+import {
+  loadDatabaseNav,
+  saveDatabaseNav,
+} from '../utils/sessionPersistence';
 import { compressImageToDataUrl } from '../utils/storage';
 import { BotanicalImageFallback } from './BrandLogo';
 
 interface DatabaseViewProps {
   account: AuthAccountInfo;
   authToken: string;
-  personalSpecies: PersonalSpeciesItem[];
-  onPersonalSpeciesChanged: () => Promise<void> | void;
   onOpenExternalConfig: () => void;
   onDatabaseMutated?: () => void;
 }
@@ -44,38 +42,6 @@ interface TrustedImageCandidate {
   suggestedPart: string;
   alreadyInDatabase: boolean;
 }
-
-type DatabaseScope = 'official' | 'personal';
-
-interface SpeciesFormState {
-  scientificName: string;
-  popularName: string;
-  family: string;
-  origin: string;
-  environment: string;
-  seeds: string;
-  leaves: string;
-  fruits: string;
-  notes: string;
-  imagePreview: string | null;
-  imagePart: string;
-  imageCaption: string;
-}
-
-const EMPTY_FORM: SpeciesFormState = {
-  scientificName: '',
-  popularName: '',
-  family: 'Fabaceae',
-  origin: '',
-  environment: '',
-  seeds: '',
-  leaves: '',
-  fruits: '',
-  notes: '',
-  imagePreview: null,
-  imagePart: 'Semente',
-  imageCaption: '',
-};
 
 const PART_OPTIONS = [
   'Semente',
@@ -92,23 +58,22 @@ const PART_OPTIONS = [
 export const DatabaseView: React.FC<DatabaseViewProps> = ({
   account,
   authToken,
-  personalSpecies,
-  onPersonalSpeciesChanged,
   onOpenExternalConfig,
   onDatabaseMutated,
 }) => {
   const isOwner = account.role === 'owner';
+  const initialNav = useRef(loadDatabaseNav(account.accountId)).current;
 
-  const [scope, setScope] = useState<DatabaseScope>('official');
   const [speciesList, setSpeciesList] = useState<DatabaseSpeciesItem[]>([]);
   const [removedBuiltInCount, setRemovedBuiltInCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedOfficialId, setSelectedOfficialId] = useState<string>('');
-  const [selectedPersonalId, setSelectedPersonalId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState(initialNav?.searchQuery ?? '');
+  const [selectedOfficialId, setSelectedOfficialId] = useState<string>(
+    initialNav?.selectedOfficialId ?? ''
+  );
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [lightboxImage, setLightboxImage] = useState<{
     url: string;
@@ -117,32 +82,28 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   } | null>(null);
 
   // Confirmations (no window.confirm)
-  const [confirmDeleteSpeciesId, setConfirmDeleteSpeciesId] = useState<string | null>(null);
   const [confirmDeletePlateKey, setConfirmDeletePlateKey] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
   // Owner-only Trusted Scientific Image Collector modal
-  const [showTrustedModal, setShowTrustedModal] = useState(false);
+  const [showTrustedModal, setShowTrustedModal] = useState(
+    isOwner ? Boolean(initialNav?.showTrustedModal) : false
+  );
   const [loadingTrustedImages, setLoadingTrustedImages] = useState(false);
   const [trustedImages, setTrustedImages] = useState<TrustedImageCandidate[]>([]);
   const [trustedError, setTrustedError] = useState<string | null>(null);
   const [trustedPart, setTrustedPart] = useState('Semente');
   const [importingImageId, setImportingImageId] = useState<string | null>(null);
 
-  // Add Image modal (used for Owner on Official OR any User on Personal)
-  const [showAddPlateModal, setShowAddPlateModal] = useState(false);
-  const [platePart, setPlatePart] = useState('Semente');
-  const [plateCaption, setPlateCaption] = useState('');
+  // Owner-only Add Image modal
+  const [showAddPlateModal, setShowAddPlateModal] = useState(
+    isOwner ? Boolean(initialNav?.showAddPlateModal) : false
+  );
+  const [platePart, setPlatePart] = useState(initialNav?.platePart ?? 'Semente');
+  const [plateCaption, setPlateCaption] = useState(initialNav?.plateCaption ?? '');
   const [platePreview, setPlatePreview] = useState<string | null>(null);
   const addPlateFileRef = useRef<HTMLInputElement | null>(null);
-
-  // Create / Edit Species Modal (used for Personal species OR Owner editing/creating Official species)
-  const [speciesModalMode, setSpeciesModalMode] = useState<{
-    targetScope: DatabaseScope;
-    editingId: string | null;
-  } | null>(null);
-  const [speciesForm, setSpeciesForm] = useState<SpeciesFormState>(EMPTY_FORM);
-  const speciesFormFileRef = useRef<HTMLInputElement | null>(null);
+  const trustedAutoLoadedRef = useRef(false);
 
   const authHeaders = useMemo(
     () => ({
@@ -192,12 +153,43 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     void fetchOfficialDatabase();
   }, [fetchOfficialDatabase]);
 
-  useEffect(() => {
-    setSelectedPersonalId((prev) => {
-      if (prev && personalSpecies.some((s) => s.id === prev)) return prev;
-      return personalSpecies[0]?.id || '';
+  const persistDatabaseNav = useCallback(() => {
+    saveDatabaseNav(account.accountId, {
+      selectedOfficialId,
+      searchQuery,
+      showTrustedModal: isOwner && showTrustedModal,
+      showAddPlateModal: isOwner && showAddPlateModal,
+      platePart,
+      plateCaption,
     });
-  }, [personalSpecies]);
+  }, [
+    account.accountId,
+    selectedOfficialId,
+    searchQuery,
+    isOwner,
+    showTrustedModal,
+    showAddPlateModal,
+    platePart,
+    plateCaption,
+  ]);
+
+  useEffect(() => {
+    persistDatabaseNav();
+  }, [persistDatabaseNav]);
+
+  useEffect(() => {
+    const handleFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        persistDatabaseNav();
+      }
+    };
+    document.addEventListener('visibilitychange', handleFlush);
+    window.addEventListener('pagehide', persistDatabaseNav);
+    return () => {
+      document.removeEventListener('visibilitychange', handleFlush);
+      window.removeEventListener('pagehide', persistDatabaseNav);
+    };
+  }, [persistDatabaseNav]);
 
   const filteredOfficialSpecies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -213,21 +205,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     );
   }, [speciesList, searchQuery]);
 
-  const filteredPersonalSpecies = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return personalSpecies;
-    return personalSpecies.filter(
-      (sp) =>
-        sp.scientificName.toLowerCase().includes(q) ||
-        sp.popularName.toLowerCase().includes(q) ||
-        sp.family.toLowerCase().includes(q) ||
-        sp.origin.toLowerCase().includes(q) ||
-        sp.environment.toLowerCase().includes(q) ||
-        sp.seeds.toLowerCase().includes(q) ||
-        sp.notes.toLowerCase().includes(q)
-    );
-  }, [personalSpecies, searchQuery]);
-
   const activeOfficialSpecies = useMemo(() => {
     if (filteredOfficialSpecies.length === 0) return null;
     return (
@@ -235,14 +212,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       filteredOfficialSpecies[0]
     );
   }, [filteredOfficialSpecies, selectedOfficialId]);
-
-  const activePersonalSpecies = useMemo(() => {
-    if (filteredPersonalSpecies.length === 0) return null;
-    return (
-      filteredPersonalSpecies.find((sp) => sp.id === selectedPersonalId) ||
-      filteredPersonalSpecies[0]
-    );
-  }, [filteredPersonalSpecies, selectedPersonalId]);
 
   const totalOfficialImages = useMemo(
     () => speciesList.reduce((acc, sp) => acc + sp.plates.length, 0),
@@ -268,37 +237,52 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   // === OWNER-ONLY OFFICIAL DATABASE ACTIONS ===
 
-  const openTrustedImagesModal = async (species: DatabaseSpeciesItem) => {
-    if (!isOwner) return;
-    setShowTrustedModal(true);
-    setLoadingTrustedImages(true);
-    setTrustedError(null);
-    setTrustedImages([]);
-    try {
-      const res = await fetch(
-        `/api/database/species/${encodeURIComponent(species.id)}/trusted-images`,
-        { headers: authHeaders }
-      );
-      const data = (await res.json()) as {
-        images?: TrustedImageCandidate[];
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(
-          data.error || 'Não foi possível buscar imagens confiáveis para esta espécie.'
+  const openTrustedImagesModal = useCallback(
+    async (species: DatabaseSpeciesItem) => {
+      if (!isOwner) return;
+      setShowTrustedModal(true);
+      setLoadingTrustedImages(true);
+      setTrustedError(null);
+      setTrustedImages([]);
+      try {
+        const res = await fetch(
+          `/api/database/species/${encodeURIComponent(species.id)}/trusted-images`,
+          { headers: authHeaders }
         );
+        const data = (await res.json()) as {
+          images?: TrustedImageCandidate[];
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(
+            data.error || 'Não foi possível buscar imagens confiáveis para esta espécie.'
+          );
+        }
+        setTrustedImages(Array.isArray(data.images) ? data.images : []);
+      } catch (err: unknown) {
+        setTrustedError(
+          err instanceof Error
+            ? err.message
+            : 'Erro ao consultar imagens confiáveis acessíveis.'
+        );
+      } finally {
+        setLoadingTrustedImages(false);
       }
-      setTrustedImages(Array.isArray(data.images) ? data.images : []);
-    } catch (err: unknown) {
-      setTrustedError(
-        err instanceof Error
-          ? err.message
-          : 'Erro ao consultar imagens confiáveis acessíveis.'
-      );
-    } finally {
-      setLoadingTrustedImages(false);
+    },
+    [isOwner, authHeaders]
+  );
+
+  useEffect(() => {
+    if (
+      isOwner &&
+      showTrustedModal &&
+      activeOfficialSpecies &&
+      !trustedAutoLoadedRef.current
+    ) {
+      trustedAutoLoadedRef.current = true;
+      void openTrustedImagesModal(activeOfficialSpecies);
     }
-  };
+  }, [isOwner, showTrustedModal, activeOfficialSpecies, openTrustedImagesModal]);
 
   const handleImportTrustedImage = async (
     species: DatabaseSpeciesItem,
@@ -401,168 +385,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     }
   };
 
-  // === SHARED MODAL HANDLERS (STRICTLY ROUTED BY SCOPE) ===
-
-  const openCreateSpeciesModal = (targetScope: DatabaseScope) => {
-    if (targetScope === 'official' && !isOwner) return;
-    setSpeciesForm(EMPTY_FORM);
-    setSpeciesModalMode({ targetScope, editingId: null });
-  };
-
-
-  const openEditPersonalSpeciesModal = (sp: PersonalSpeciesItem) => {
-    setSpeciesForm({
-      scientificName: sp.scientificName,
-      popularName: sp.popularName,
-      family: sp.family,
-      origin: sp.origin,
-      environment: sp.environment,
-      seeds: sp.seeds,
-      leaves: sp.leaves,
-      fruits: sp.fruits,
-      notes: sp.notes,
-      imagePreview: null,
-      imagePart: 'Semente',
-      imageCaption: '',
-    });
-    setSpeciesModalMode({ targetScope: 'personal', editingId: sp.id });
-  };
-
-  const handleSpeciesModalSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!speciesModalMode) return;
-    if (!speciesForm.scientificName.trim() || !speciesForm.popularName.trim()) return;
-    if (speciesModalMode.targetScope === 'official' && !isOwner) return;
-
-    setBusyAction(true);
-    setErrorMsg(null);
-    try {
-      const isOfficialTarget = speciesModalMode.targetScope === 'official';
-      const isEdit = !isOfficialTarget && Boolean(speciesModalMode.editingId);
-
-      const url = isOfficialTarget
-        ? '/api/database/species'
-        : isEdit
-          ? `/api/account/species/${encodeURIComponent(speciesModalMode.editingId!)}`
-          : '/api/account/species';
-
-      const payload = {
-        scientificName: speciesForm.scientificName.trim(),
-        popularName: speciesForm.popularName.trim(),
-        family: speciesForm.family.trim() || 'Fabaceae',
-        origin: speciesForm.origin.trim() || 'Não informada',
-        environment: speciesForm.environment.trim() || 'Não informado',
-        seeds: speciesForm.seeds.trim() || 'Não informado',
-        leaves: speciesForm.leaves.trim() || 'Não informado',
-        fruits: speciesForm.fruits.trim() || 'Não informado',
-        ...(isOfficialTarget
-          ? { differentialDiagnosis: speciesForm.notes.trim() || undefined }
-          : { notes: speciesForm.notes.trim() }),
-        ...(!isEdit && speciesForm.imagePreview
-          ? {
-              imageBase64: speciesForm.imagePreview,
-              imagePart: speciesForm.imagePart,
-              imageCaption:
-                speciesForm.imageCaption.trim() ||
-                `${speciesForm.imagePart} — ${speciesForm.scientificName.trim()}`,
-            }
-          : {}),
-      };
-
-      const res = await fetch(url, {
-        method: isEdit ? 'PUT' : 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json()) as {
-        species?: { id: string };
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || 'Não foi possível salvar a espécie.');
-      }
-
-      setSpeciesModalMode(null);
-      setSpeciesForm(EMPTY_FORM);
-
-      if (isOfficialTarget) {
-        await fetchOfficialDatabase(data.species?.id);
-        onDatabaseMutated?.();
-        showToast('Nova espécie cadastrada no Banco de Dados Oficial.');
-      } else {
-        await onPersonalSpeciesChanged();
-        if (data.species?.id) {
-          setSelectedPersonalId(data.species.id);
-        }
-        setScope('personal');
-        showToast(
-          isEdit
-            ? 'Espécie atualizada no seu Banco de Dados Pessoal.'
-            : 'Espécie salva exclusivamente no seu Banco de Dados Pessoal.'
-        );
-      }
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar espécie.');
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
   const handleAddPlateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!platePreview) return;
+    if (!platePreview || !isOwner || !activeOfficialSpecies) return;
 
-    if (scope === 'official') {
-      if (!isOwner || !activeOfficialSpecies) return;
-      setBusyAction(true);
-      setErrorMsg(null);
-      try {
-        const res = await fetch(
-          `/api/database/species/${encodeURIComponent(activeOfficialSpecies.id)}/plates`,
-          {
-            method: 'POST',
-            headers: { ...authHeaders, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              imageBase64: platePreview,
-              part: platePart,
-              caption:
-                plateCaption.trim() ||
-                `${platePart} — ${activeOfficialSpecies.scientificName}`,
-            }),
-          }
-        );
-        const data = (await res.json()) as { duplicate?: boolean; error?: string };
-        if (!res.ok) {
-          throw new Error(data.error || 'Não foi possível adicionar a imagem oficial.');
-        }
-        setShowAddPlateModal(false);
-        setPlatePreview(null);
-        setPlateCaption('');
-        setPlatePart('Semente');
-        await fetchOfficialDatabase(activeOfficialSpecies.id);
-        onDatabaseMutated?.();
-        showToast(
-          data.duplicate
-            ? 'Imagem idêntica já existe no Banco Oficial.'
-            : `Imagem adicionada a ${activeOfficialSpecies.scientificName} no Banco Oficial.`
-        );
-      } catch (err: unknown) {
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Erro ao salvar imagem oficial.'
-        );
-      } finally {
-        setBusyAction(false);
-      }
-      return;
-    }
-
-    // Personal database plate upload (isolated to current user's account)
-    if (!activePersonalSpecies) return;
     setBusyAction(true);
     setErrorMsg(null);
     try {
       const res = await fetch(
-        `/api/account/species/${encodeURIComponent(activePersonalSpecies.id)}/plates`,
+        `/api/database/species/${encodeURIComponent(activeOfficialSpecies.id)}/plates`,
         {
           method: 'POST',
           headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -571,73 +402,28 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             part: platePart,
             caption:
               plateCaption.trim() ||
-              `${platePart} — ${activePersonalSpecies.scientificName}`,
+              `${platePart} — ${activeOfficialSpecies.scientificName}`,
           }),
         }
       );
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { duplicate?: boolean; error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Não foi possível adicionar a imagem pessoal.');
+        throw new Error(data.error || 'Não foi possível adicionar a imagem oficial.');
       }
       setShowAddPlateModal(false);
       setPlatePreview(null);
       setPlateCaption('');
       setPlatePart('Semente');
-      await onPersonalSpeciesChanged();
+      await fetchOfficialDatabase(activeOfficialSpecies.id);
+      onDatabaseMutated?.();
       showToast(
-        `Foto adicionada a ${activePersonalSpecies.scientificName} no seu Banco Pessoal.`
+        data.duplicate
+          ? 'Imagem idêntica já existe no Banco Oficial.'
+          : `Imagem adicionada a ${activeOfficialSpecies.scientificName} no Banco Oficial.`
       );
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Erro ao salvar imagem no Banco Pessoal.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleRemovePersonalSpecies = async (speciesId: string) => {
-    setBusyAction(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `/api/account/species/${encodeURIComponent(speciesId)}`,
-        { method: 'DELETE', headers: authHeaders }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Erro ao remover espécie pessoal.');
-      }
-      setConfirmDeleteSpeciesId(null);
-      await onPersonalSpeciesChanged();
-      showToast('Espécie removida do seu Banco de Dados Pessoal.');
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Não foi possível remover a espécie pessoal.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleRemovePersonalPlate = async (speciesId: string, plateId: string) => {
-    setBusyAction(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `/api/account/species/${encodeURIComponent(speciesId)}/plates/${encodeURIComponent(plateId)}`,
-        { method: 'DELETE', headers: authHeaders }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Erro ao remover foto pessoal.');
-      }
-      setConfirmDeletePlateKey(null);
-      await onPersonalSpeciesChanged();
-      showToast('Foto removida do seu Banco de Dados Pessoal.');
-    } catch (err: unknown) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Não foi possível remover a foto.'
+        err instanceof Error ? err.message : 'Erro ao salvar imagem oficial.'
       );
     } finally {
       setBusyAction(false);
@@ -658,56 +444,35 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </h1>
             <p className="text-xs text-[#E2D8CA]/90 mt-0.5 tabular-nums">
               <span>{speciesList.length} espécies oficiais ({totalOfficialImages} fotos)</span>
-              <span aria-hidden="true"> · </span>
-              <span>{personalSpecies.length} no seu banco pessoal</span>
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {scope === 'personal' ? (
-            <button
-              type="button"
-              onClick={() => openCreateSpeciesModal('personal')}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Nova espécie pessoal</span>
-            </button>
-          ) : (
-            isOwner && (
-              <>
+          {isOwner && (
+            <>
+              {activeOfficialSpecies && activeOfficialSpecies.isBuiltIn && (
                 <button
                   type="button"
-                  onClick={() => openCreateSpeciesModal('official')}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#D99B26] hover:bg-[#C4891C] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  onClick={() => void openTrustedImagesModal(activeOfficialSpecies)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Nova espécie oficial</span>
+                  <Globe className="w-4 h-4" />
+                  <span>Alimentar imagens</span>
                 </button>
-                {activeOfficialSpecies && activeOfficialSpecies.isBuiltIn && (
-                  <button
-                    type="button"
-                    onClick={() => void openTrustedImagesModal(activeOfficialSpecies)}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                  >
-                    <Globe className="w-4 h-4" />
-                    <span>Alimentar imagens</span>
-                  </button>
-                )}
-                {removedBuiltInCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRestoreDefaults()}
-                    disabled={busyAction}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-[#6BD148]" />
-                    <span>Restaurar padrão</span>
-                  </button>
-                )}
-              </>
-            )
+              )}
+              {removedBuiltInCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleRestoreDefaults()}
+                  disabled={busyAction}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#6BD148]" />
+                  <span>Restaurar padrão</span>
+                </button>
+              )}
+            </>
           )}
 
           <button
@@ -721,95 +486,30 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
       </header>
 
-      {/* Two-Tier Database Scope Switcher: Banco Oficial vs Meu Banco Pessoal */}
-      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            setScope('official');
-            setConfirmDeleteSpeciesId(null);
-            setConfirmDeletePlateKey(null);
-          }}
-          className={`rounded-2xl p-3.5 border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
-            scope === 'official'
-              ? 'bg-[#1D321E] border-[#5BC13B] shadow-md'
-              : 'bg-[#1C201B]/90 border-[#433326] hover:border-[#5E4533]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                scope === 'official' ? 'bg-[#4EA832] text-[#111311]' : 'bg-[#281E17] text-[#8CE05F]'
-              }`}
-            >
-              {isOwner ? <Crown className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
-            </span>
-            <div className="min-w-0">
-              <p className="font-display font-extrabold text-sm text-[#F7F6F2] truncate">
-                Banco de Dados Oficial ({speciesList.length})
-              </p>
-              <p className="text-[11px] text-[#E2D8CA]/85 truncate">
-                {isOwner
-                  ? 'Acesso do Dono · Edição e exclusão liberadas'
-                  : 'Somente visualização · Protegido pelo dono'}
-              </p>
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setScope('personal');
-            setConfirmDeleteSpeciesId(null);
-            setConfirmDeletePlateKey(null);
-          }}
-          className={`rounded-2xl p-3.5 border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
-            scope === 'personal'
-              ? 'bg-[#1D321E] border-[#5BC13B] shadow-md'
-              : 'bg-[#1C201B]/90 border-[#433326] hover:border-[#5E4533]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                scope === 'personal' ? 'bg-[#4EA832] text-[#111311]' : 'bg-[#281E17] text-[#8CE05F]'
-              }`}
-            >
-              <FolderLock className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-display font-extrabold text-sm text-[#F7F6F2] truncate">
-                Meu Banco Pessoal ({personalSpecies.length})
-              </p>
-              <p className="text-[11px] text-[#E2D8CA]/85 truncate">
-                Caixa isolada de {account.displayName} · Só você vê e edita
-              </p>
-            </div>
-          </div>
-        </button>
+      {/* Official Database Header Card */}
+      <div className="mb-4 rounded-2xl p-3.5 border-2 bg-[#1D321E] border-[#5BC13B] shadow-md flex items-center gap-3">
+        <span className="w-10 h-10 rounded-xl bg-[#4EA832] text-[#111311] flex items-center justify-center shrink-0">
+          {isOwner ? <Crown className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+        </span>
+        <div className="min-w-0">
+          <p className="font-display font-extrabold text-sm text-[#F7F6F2] truncate">
+            Banco de Dados Oficial ({speciesList.length})
+          </p>
+          <p className="text-[11px] text-[#E2D8CA]/85 truncate">
+            {isOwner
+              ? 'Acesso do Dono · Gestão oficial do catálogo e imagens'
+              : 'Somente visualização · Protegido pelo dono'}
+          </p>
+        </div>
       </div>
 
       {/* Read-only protection banner for non-owners viewing Official DB */}
-      {scope === 'official' && !isOwner && (
-        <div className="mb-4 rounded-2xl bg-[#241B14]/95 border border-[#7D5C43] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#EFE6D9]">
-          <div className="flex items-start gap-2.5">
-            <Lock className="w-4 h-4 text-[#F6D086] shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-[#F6D086]">Banco de Dados Oficial protegido:</strong> você pode consultar todas as fichas e fotos oficiais, mas apenas o dono do SementIA pode adicionar, editar ou remover itens da base oficial.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setScope('personal');
-              openCreateSpeciesModal('personal');
-            }}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-[11px] uppercase tracking-[0.04em] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Adicionar no Meu Banco Pessoal</span>
-          </button>
+      {!isOwner && (
+        <div className="mb-4 rounded-2xl bg-[#241B14]/95 border border-[#7D5C43] px-4 py-3 flex items-start gap-2.5 text-xs text-[#EFE6D9]">
+          <Lock className="w-4 h-4 text-[#F6D086] shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong className="text-[#F6D086]">Banco de Dados Oficial protegido:</strong> você pode consultar todas as fichas e fotos oficiais, mas apenas o dono do SementIA pode adicionar ou gerenciar itens da base oficial.
+          </p>
         </div>
       )}
 
@@ -823,11 +523,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={
-            scope === 'official'
-              ? 'Filtrar no Banco Oficial por nome científico, popular, origem ou semente...'
-              : 'Filtrar no seu Banco Pessoal por nome científico, popular ou observação...'
-          }
+          placeholder="Filtrar no Banco Oficial por nome científico, popular, origem ou semente..."
           aria-label="Filtrar Banco de Dados"
           className="w-full min-h-[44px] pl-11 pr-10 rounded-2xl bg-[#1C201B]/95 border border-[#5E4533] text-sm text-[#F7F6F2] placeholder:text-[#E2D8CA]/50 focus:border-[#5BC13B] focus:outline-none"
         />
@@ -870,9 +566,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
       )}
 
-      {/* === SCOPE 1: BANCO DE DADOS OFICIAL === */}
-      {scope === 'official' ? (
-        loading ? (
+      {/* === BANCO DE DADOS OFICIAL === */}
+      {loading ? (
           <div className="rounded-[24px] bg-[#1C201B]/95 border border-[#5E4533] p-12 flex flex-col items-center justify-center text-center">
             <Loader2 className="w-8 h-8 text-[#5BC13B] animate-spin" />
             <p className="mt-3 text-sm text-[#E2D8CA]">
@@ -1260,503 +955,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               </section>
             )}
           </div>
-        )
-      ) : (
-        /* === SCOPE 2: MEU BANCO DE DADOS PESSOAL (ISOLADO NA CONTA DO USUÁRIO) === */
-        filteredPersonalSpecies.length === 0 ? (
-          <div className="rounded-[28px] bg-[#1C201B]/95 border-2 border-[#5E4533] p-8 sm:p-10 text-center max-w-xl mx-auto shadow-lg">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#255D24]/40 border border-[#5BC13B]/60 flex items-center justify-center">
-              <FolderLock className="w-7 h-7 text-[#6BD148]" />
-            </div>
-            <h2 className="mt-4 font-display text-lg font-bold text-[#F7F6F2]">
-              {personalSpecies.length === 0
-                ? `Banco Pessoal de ${account.displayName} está vazio`
-                : 'Nenhuma espécie pessoal encontrada para o filtro'}
-            </h2>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#E2D8CA]/85 leading-relaxed">
-              Tudo o que você cadastrar aqui fica salvo exclusivamente dentro da sua conta ({account.username}), sem alterar o Banco de Dados Oficial nem aparecer para outros usuários.
-            </p>
-            <button
-              type="button"
-              onClick={() => openCreateSpeciesModal('personal')}
-              className="mt-5 inline-flex items-center justify-center gap-2 min-h-[46px] px-6 py-2.5 rounded-full bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.07em] transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Adicionar primeira espécie pessoal</span>
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left Personal Species List */}
-            <aside
-              aria-label="Espécies no Meu Banco Pessoal"
-              className="lg:col-span-4 rounded-[24px] bg-[#1C201B]/95 border border-[#5E4533] p-3 space-y-1.5"
-            >
-              <p className="px-2 pt-1 pb-2 text-xs font-semibold text-[#8CE05F] border-b border-[#2F251D]">
-                Caixa pessoal de {account.displayName} ({filteredPersonalSpecies.length})
-              </p>
-              <div className="space-y-1.5 max-h-[420px] lg:max-h-[70vh] overflow-y-auto pr-0.5">
-                {filteredPersonalSpecies.map((sp) => {
-                  const isSelected = activePersonalSpecies?.id === sp.id;
-                  const thumbUrl = sp.plates[0]?.url;
-                  return (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPersonalId(sp.id);
-                        setConfirmDeleteSpeciesId(null);
-                        setConfirmDeletePlateKey(null);
-                      }}
-                      className={`w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition-colors cursor-pointer min-h-[64px] border ${
-                        isSelected
-                          ? 'bg-[#213B22] border-[#5BC13B]'
-                          : 'bg-[#151916] border-[#2E251D] hover:border-[#5E4533]'
-                      }`}
-                    >
-                      <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#111311] shrink-0 border border-[#3D2E22]">
-                        {thumbUrl ? (
-                          <img
-                            src={thumbUrl}
-                            alt={sp.scientificName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#5BC13B]">
-                            <FolderLock className="w-4 h-4" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-display font-bold text-sm text-[#F7F6F2] truncate">
-                          {sp.popularName}
-                        </p>
-                        <p className="text-xs italic text-[#D5CBBF]/85 truncate">
-                          {sp.scientificName}
-                        </p>
-                        <p className="text-[11px] text-[#8CE05F] mt-0.5 tabular-nums">
-                          {sp.plates.length}{' '}
-                          {sp.plates.length === 1 ? 'foto' : 'fotos'} · Privado
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
-
-            {/* Right Personal Species Detail */}
-            {activePersonalSpecies && (
-              <section
-                aria-label={`Detalhes pessoais de ${activePersonalSpecies.scientificName}`}
-                className="lg:col-span-8 rounded-[24px] bg-[#1C201B]/95 border border-[#5E4533] p-5 sm:p-6 space-y-6"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#2F251D]">
-                  <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#8CE05F] mb-1">
-                      <FolderLock className="w-3 h-3" />
-                      <span>Registro Privado · Conta {account.username}</span>
-                    </div>
-                    <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#F7F6F2] leading-snug text-balance">
-                      <span className="italic">{activePersonalSpecies.scientificName}</span>{' '}
-                      — {activePersonalSpecies.popularName}
-                    </h2>
-                    <p className="mt-1 text-xs text-[#D5CBBF]/85">
-                      <span>Família {activePersonalSpecies.family}</span>
-                      <span aria-hidden="true"> · </span>
-                      <span className="italic">Gênero {activePersonalSpecies.genus}</span>
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditPersonalSpeciesModal(activePersonalSpecies)}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-[#EFE6D9] text-xs font-bold whitespace-nowrap cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-[#5BC13B]" />
-                      <span>Editar</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowAddPlateModal(true)}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.04em] whitespace-nowrap cursor-pointer"
-                    >
-                      <ImagePlus className="w-3.5 h-3.5" />
-                      <span>Adicionar foto</span>
-                    </button>
-
-                    {confirmDeleteSpeciesId === activePersonalSpecies.id ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() =>
-                            void handleRemovePersonalSpecies(activePersonalSpecies.id)
-                          }
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#991B1B] hover:bg-[#B91C1C] text-[#F7F6F2] text-xs font-bold whitespace-nowrap cursor-pointer"
-                        >
-                          Confirmar exclusão
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteSpeciesId(null)}
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#241B14] border border-[#5E4533] text-[#EFE6D9] text-xs font-semibold whitespace-nowrap cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSpeciesId(activePersonalSpecies.id)}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-[#2A1614] border border-[#8B3A2B] hover:bg-[#3A1E1A] text-[#F8B4AD] text-xs font-semibold whitespace-nowrap cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Excluir</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Personal Photos */}
-                <div>
-                  <div className="flex items-baseline justify-between gap-2 mb-3">
-                    <h3 className="font-display text-xs font-extrabold tracking-[0.07em] text-[#8CE05F] uppercase">
-                      Minhas fotos desta espécie ({activePersonalSpecies.plates.length})
-                    </h3>
-                  </div>
-
-                  {activePersonalSpecies.plates.length === 0 ? (
-                    <div className="rounded-2xl bg-[#151916] border border-[#2E251D] p-5 text-center">
-                      <p className="text-xs text-[#D5CBBF]">
-                        Você ainda não anexou fotos a esta espécie pessoal.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowAddPlateModal(true)}
-                        className="mt-3 inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#255A23] hover:bg-[#2F702C] text-[#F7F6F2] text-xs font-bold cursor-pointer"
-                      >
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>Enviar primeira foto</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {activePersonalSpecies.plates.map((plate) => {
-                        const isConfirmPlate = confirmDeletePlateKey === plate.id;
-                        return (
-                          <figure
-                            key={plate.id}
-                            className="rounded-2xl overflow-hidden bg-[#151916] border border-[#3D2E22] flex flex-col"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setLightboxImage({
-                                  url: plate.url,
-                                  part: plate.part,
-                                  caption: plate.caption,
-                                })
-                              }
-                              className="aspect-[4/3] w-full overflow-hidden bg-[#111311] cursor-pointer block"
-                            >
-                              <img
-                                src={plate.url}
-                                alt={plate.caption}
-                                className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
-                              />
-                            </button>
-                            <figcaption className="p-2.5 flex-1 flex flex-col justify-between gap-2">
-                              <div>
-                                <p className="text-[11px] font-bold text-[#8CE05F] leading-snug">
-                                  {plate.part}
-                                </p>
-                                <p className="text-[11px] text-[#D5CBBF]/85 leading-snug mt-0.5 line-clamp-2">
-                                  {plate.caption}
-                                </p>
-                              </div>
-                              <div className="pt-1.5 border-t border-[#28201A] flex items-center justify-end">
-                                {isConfirmPlate ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      disabled={busyAction}
-                                      onClick={() =>
-                                        void handleRemovePersonalPlate(
-                                          activePersonalSpecies.id,
-                                          plate.id
-                                        )
-                                      }
-                                      className="px-2 py-1 rounded-lg bg-[#991B1B] text-[#F7F6F2] text-[10px] font-bold cursor-pointer"
-                                    >
-                                      Remover
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeletePlateKey(null)}
-                                      className="px-2 py-1 rounded-lg bg-[#241B14] text-[#EFE6D9] text-[10px] font-semibold cursor-pointer"
-                                    >
-                                      Não
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeletePlateKey(plate.id)}
-                                    className="inline-flex items-center gap-1 text-[11px] text-[#D5CBBF]/75 hover:text-[#F8B4AD] py-0.5 px-1.5 rounded-lg cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                    <span>Remover</span>
-                                  </button>
-                                )}
-                              </div>
-                            </figcaption>
-                          </figure>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Personal Species Data */}
-                <div className="rounded-2xl overflow-hidden border border-[#3B6435] divide-y divide-[#2F3B2D]">
-                  {[
-                    { label: 'Origem', value: activePersonalSpecies.origin },
-                    { label: 'Ambiente', value: activePersonalSpecies.environment },
-                    { label: 'Sementes', value: activePersonalSpecies.seeds },
-                    { label: 'Folhas', value: activePersonalSpecies.leaves },
-                    { label: 'Frutos / Vagens', value: activePersonalSpecies.fruits },
-                    ...(activePersonalSpecies.notes
-                      ? [{ label: 'Minhas anotações', value: activePersonalSpecies.notes }]
-                      : []),
-                  ].map((row) => (
-                    <div
-                      key={row.label}
-                      className="grid grid-cols-12 items-stretch text-xs sm:text-[13px]"
-                    >
-                      <div className="col-span-5 sm:col-span-4 bg-[#255A23] px-3 py-2 flex items-center font-semibold text-[#F7F6F2]">
-                        {row.label}
-                      </div>
-                      <div className="col-span-7 sm:col-span-8 bg-[#151A16] px-3 py-2 text-[#F7F6F2] leading-snug flex items-center">
-                        {row.value || 'Não informado'}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
-        )
-      )}
-
-      {/* Modal: Criar / Editar Espécie (Personal ou Oficial para o Dono) */}
-      {speciesModalMode && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-xs p-2 sm:p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="species-form-modal-title"
-        >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-[#1A1D19] border-2 border-[#5E4533] p-5 sm:p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#2E251D]">
-              <div>
-                <h2
-                  id="species-form-modal-title"
-                  className="font-display text-base font-bold text-[#F7F6F2]"
-                >
-                  {speciesModalMode.targetScope === 'official'
-                    ? 'Nova Espécie no Banco Oficial (Dono)'
-                    : speciesModalMode.editingId
-                      ? 'Editar Espécie do Meu Banco Pessoal'
-                      : 'Nova Espécie no Meu Banco Pessoal'}
-                </h2>
-                <p className="text-xs text-[#D5CBBF] mt-0.5">
-                  {speciesModalMode.targetScope === 'official'
-                    ? 'Alteração visível para todos os usuários no Banco de Dados Oficial.'
-                    : `Salvo exclusivamente na caixa isolada de ${account.displayName}.`}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSpeciesModalMode(null)}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[#D5CBBF] hover:bg-[#241B14] cursor-pointer"
-                aria-label="Fechar"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => void handleSpeciesModalSubmit(e)}
-              className="mt-4 space-y-3"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block text-xs">
-                  <span className="font-semibold text-[#EFE6D9]">Nome popular *</span>
-                  <input
-                    type="text"
-                    required
-                    value={speciesForm.popularName}
-                    onChange={(e) =>
-                      setSpeciesForm((prev) => ({ ...prev, popularName: e.target.value }))
-                    }
-                    placeholder="Ex.: Vinhático"
-                    className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                  />
-                </label>
-
-                <label className="block text-xs">
-                  <span className="font-semibold text-[#EFE6D9]">Nome científico *</span>
-                  <input
-                    type="text"
-                    required
-                    value={speciesForm.scientificName}
-                    onChange={(e) =>
-                      setSpeciesForm((prev) => ({
-                        ...prev,
-                        scientificName: e.target.value,
-                      }))
-                    }
-                    placeholder="Ex.: Plathymenia reticulata"
-                    className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm italic text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block text-xs">
-                  <span className="font-semibold text-[#EFE6D9]">Família botânica</span>
-                  <input
-                    type="text"
-                    value={speciesForm.family}
-                    onChange={(e) =>
-                      setSpeciesForm((prev) => ({ ...prev, family: e.target.value }))
-                    }
-                    className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                  />
-                </label>
-
-                <label className="block text-xs">
-                  <span className="font-semibold text-[#EFE6D9]">Origem</span>
-                  <input
-                    type="text"
-                    value={speciesForm.origin}
-                    onChange={(e) =>
-                      setSpeciesForm((prev) => ({ ...prev, origin: e.target.value }))
-                    }
-                    placeholder="Ex.: Nativa do Brasil"
-                    className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                  />
-                </label>
-              </div>
-
-              <label className="block text-xs">
-                <span className="font-semibold text-[#EFE6D9]">Ambiente / Bioma</span>
-                <input
-                  type="text"
-                  value={speciesForm.environment}
-                  onChange={(e) =>
-                    setSpeciesForm((prev) => ({ ...prev, environment: e.target.value }))
-                  }
-                  placeholder="Ex.: Mata Atlântica · Hiléia Baiana"
-                  className="mt-1 w-full min-h-[42px] px-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-semibold text-[#EFE6D9]">
-                  Características da semente
-                </span>
-                <textarea
-                  rows={2}
-                  value={speciesForm.seeds}
-                  onChange={(e) =>
-                    setSpeciesForm((prev) => ({ ...prev, seeds: e.target.value }))
-                  }
-                  placeholder="Descreva formato, cor, brilho, tamanho..."
-                  className="mt-1 w-full p-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-semibold text-[#EFE6D9]">
-                  {speciesModalMode.targetScope === 'official'
-                    ? 'Confronto diferencial / observações técnicas'
-                    : 'Anotações pessoais de coleta'}
-                </span>
-                <textarea
-                  rows={2}
-                  value={speciesForm.notes}
-                  onChange={(e) =>
-                    setSpeciesForm((prev) => ({ ...prev, notes: e.target.value }))
-                  }
-                  placeholder="Observações adicionais..."
-                  className="mt-1 w-full p-3 rounded-xl bg-[#111311] border border-[#5E4533] text-sm text-[#F7F6F2] focus:border-[#5BC13B] focus:outline-none"
-                />
-              </label>
-
-              {!speciesModalMode.editingId && (
-                <div className="pt-1 space-y-2">
-                  <input
-                    ref={speciesFormFileRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) =>
-                      void handleImageFileSelect(e, (url) =>
-                        setSpeciesForm((prev) => ({ ...prev, imagePreview: url }))
-                      )
-                    }
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => speciesFormFileRef.current?.click()}
-                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#241B14] border border-[#5E4533] hover:border-[#6BD148] text-xs font-semibold text-[#F7F6F2] inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <ImagePlus className="w-4 h-4 text-[#5BC13B]" />
-                    <span>
-                      {speciesForm.imagePreview
-                        ? 'Trocar foto da semente'
-                        : 'Anexar foto (opcional)'}
-                    </span>
-                  </button>
-                  {speciesForm.imagePreview && (
-                    <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#5BC13B] bg-[#111311]">
-                      <img
-                        src={speciesForm.imagePreview}
-                        alt="Prévia"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSpeciesModalMode(null)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#241B14] border border-[#5E4533] text-xs font-semibold text-[#EFE6D9] cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={busyAction}
-                  className={`min-h-[44px] px-5 py-2 rounded-xl disabled:opacity-45 text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] cursor-pointer ${
-                    speciesModalMode.targetScope === 'official'
-                      ? 'bg-[#D99B26] hover:bg-[#C4891C]'
-                      : 'bg-[#4EA832] hover:bg-[#3F8E27]'
-                  }`}
-                >
-                  {busyAction ? 'Salvando...' : 'Salvar espécie'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       {/* Owner-only Modal: Alimentar Imagens Confiáveis */}
@@ -1896,10 +1094,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         </div>
       )}
 
-      {/* Modal: Adicionar Foto (Oficial para Dono OU Pessoal para qualquer usuário) */}
-      {showAddPlateModal &&
-        ((scope === 'official' && isOwner && activeOfficialSpecies) ||
-          (scope === 'personal' && activePersonalSpecies)) && (
+      {/* Owner-only Modal: Adicionar Foto Oficial */}
+      {showAddPlateModal && isOwner && activeOfficialSpecies && (
           <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-xs p-3 sm:p-6"
             role="dialog"
@@ -1913,14 +1109,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     id="add-plate-modal-title"
                     className="font-display text-base font-bold text-[#F7F6F2]"
                   >
-                    {scope === 'official'
-                      ? 'Adicionar foto oficial (Dono)'
-                      : 'Adicionar foto ao Meu Banco Pessoal'}
+                    Adicionar foto oficial (Dono)
                   </h2>
                   <p className="text-xs italic text-[#8CE05F] mt-0.5">
-                    {scope === 'official'
-                      ? `${activeOfficialSpecies!.scientificName} — ${activeOfficialSpecies!.popularName}`
-                      : `${activePersonalSpecies!.scientificName} — ${activePersonalSpecies!.popularName}`}
+                    {activeOfficialSpecies.scientificName} — {activeOfficialSpecies.popularName}
                   </p>
                 </div>
                 <button
