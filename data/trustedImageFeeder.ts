@@ -157,7 +157,7 @@ async function fetchGbifTrustedImages(
 /**
  * Fetches ONLY verified, directly accessible botanical IMAGES from trusted scientific
  * sources (JBRJ / Reflora via GBIF and GBIF research-grade botanical media), strictly
- * restricted to the 5 official species already in the Banco Principal.
+ * restricted to the 7 official species already in the Banco Principal.
  */
 export async function fetchTrustedImagesForMainSpecies(
   speciesId: string,
@@ -169,7 +169,7 @@ export async function fetchTrustedImagesForMainSpecies(
   const species = getMainBankSpeciesById(speciesId);
   if (!species) {
     throw new Error(
-      'Restrição do Banco Principal: busca de imagens permitida apenas para as 5 espécies oficiais do banco.'
+      'Restrição do Banco Principal: busca de imagens permitida apenas para as 7 espécies oficiais do banco.'
     );
   }
 

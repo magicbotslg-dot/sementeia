@@ -884,6 +884,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </h3>
                   <dl className="space-y-2">
                     <div>
+                      <dt className="inline font-bold text-[#EFE6D9]">Altura: </dt>
+                      <dd className="inline text-[#E2D8CA]">
+                        {activeOfficialSpecies.height}
+                      </dd>
+                    </div>
+                    <div>
                       <dt className="inline font-bold text-[#EFE6D9]">Folhas: </dt>
                       <dd className="inline text-[#E2D8CA]">
                         {activeOfficialSpecies.leaves}
@@ -893,6 +899,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       <dt className="inline font-bold text-[#EFE6D9]">Flores: </dt>
                       <dd className="inline text-[#E2D8CA]">
                         {activeOfficialSpecies.flowers}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-bold text-[#EFE6D9]">Floração: </dt>
+                      <dd className="inline text-[#E2D8CA]">
+                        {activeOfficialSpecies.flowering}
                       </dd>
                     </div>
                     <div>

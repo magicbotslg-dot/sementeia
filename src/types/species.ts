@@ -210,6 +210,15 @@ export interface AuthAccountInfo {
   username: string;
   displayName: string;
   role: AccountRole;
+  createdAt?: string;
+}
+
+export interface RegisteredAccountMetadata {
+  accountId: string;
+  username: string;
+  displayName: string;
+  role: AccountRole;
+  createdAt: string;
 }
 
 export interface AuthStatusResponse {
@@ -260,4 +269,4 @@ export interface AccountWorkspaceData {
   databaseSources: DatabaseSourceConfig[];
 }
 
-export type ActiveTab = 'home' | 'scan' | 'database' | 'gallery';
+export type ActiveTab = 'home' | 'scan' | 'database' | 'gallery' | 'users';

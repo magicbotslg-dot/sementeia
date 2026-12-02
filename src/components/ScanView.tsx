@@ -525,7 +525,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
           pdfEvidence:
             data.pdfEvidence ||
             data.notPlantReason ||
-            'A amostra enviada não apresenta correspondência verificável com nenhuma das 5 espécies do banco principal.',
+            'A amostra enviada não apresenta correspondência verificável com nenhuma das 7 espécies do banco principal.',
           limitations:
             data.limitations ||
             'Nenhuma catalogação foi efetuada no acervo principal. Utilize o fluxo da Etapa 2 nas fontes autorizadas de FABACEAE.',
@@ -1032,26 +1032,26 @@ export const ScanView: React.FC<ScanViewProps> = ({
               <div className="flex items-start gap-2.5">
                 <FileText className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#F7F6F2]">1. Fundo limpo em folha A4:</strong> coloque a semente sobre uma{' '}
-                  <strong className="text-[#8CE05F]">folha de papel A4 branca e lisa</strong>, sem sujeira, rabiscos ou objetos ao redor, para garantir alto contraste do contorno.
+                  <strong className="text-[#F7F6F2]">1. Fundo branco e limpo:</strong> coloque a semente em cima de uma{' '}
+                  <strong className="text-[#8CE05F]">folha A4 branca e lisa</strong>, sem rabiscos, sujeira ou outros objetos por perto, para destacar bem o formato dela.
                 </p>
               </div>
               <div className="flex items-start gap-2.5">
                 <Camera className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#F7F6F2]">2. Foto de cima (visão de cima):</strong> posicione a câmera diretamente acima, paralela à folha A4, capturando formato, proporção e bordas sem distorção (faça foto de perfil apenas se precisar confirmar espessura).
+                  <strong className="text-[#F7F6F2]">2. Foto bem de cima:</strong> posicione o celular reto, apontando diretamente de cima para a folha, para mostrar o formato real sem distorcer (tire uma foto de lado só se precisar mostrar se a semente é grossa ou fina).
                 </p>
               </div>
               <div className="flex items-start gap-2.5">
                 <Sun className="w-3.5 h-3.5 text-[#F6D086] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#F7F6F2]">3. Foco, nitidez e iluminação:</strong> mantenha a câmera firme e bem focada, com luz natural difusa ou uniforme e sem sombras duras da mão ou do celular sobre a folha A4.
+                  <strong className="text-[#F7F6F2]">3. Boa luz e foco:</strong> segure o celular firme para a foto não sair tremida e procure um lugar bem iluminado, evitando que a sombra da sua mão ou do celular cubra a semente.
                 </p>
               </div>
               <div className="flex items-start gap-2.5">
                 <Crosshair className="w-3.5 h-3.5 text-[#8CE05F] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#F7F6F2]">4. Enquadramento e separação:</strong> centralize a amostra sem cortar pontas e separe a semente de asas, endocarpos, vagens, folhas ou outras sementes misturadas.
+                  <strong className="text-[#F7F6F2]">4. Semente centralizada e separada:</strong> deixe a semente no meio da foto sem cortar nenhuma ponta e separe ela de cascas, vagens, folhas ou outras sementes misturadas.
                 </p>
               </div>
             </div>

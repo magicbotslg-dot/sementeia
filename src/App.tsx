@@ -11,6 +11,7 @@ import { InfoDetailView } from './components/InfoDetailView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ScanView } from './components/ScanView';
 import { SpeciesDetailView } from './components/SpeciesDetailView';
+import { UsersView } from './components/UsersView';
 import {
   ARBORETUM_CATALOG,
   DEFAULT_ARBORETUM_WHATSAPP,
@@ -27,14 +28,17 @@ import type {
   GalleryEntry,
   InfoTopic,
   PersonalSpeciesItem,
+  RegisteredAccountMetadata,
   SpeciesRecord,
 } from './types/species';
 import {
-  clearFixedDeviceSession,
   loadAppNavigation,
   loadFixedDeviceSession,
+  loadRegisteredAccounts,
+  mergeRegisteredAccounts,
   saveAppNavigation,
   saveFixedDeviceSession,
+  upsertRegisteredAccount,
 } from './utils/sessionPersistence';
 
 interface ActiveSpeciesSelection {
@@ -98,35 +102,56 @@ function mapPersonalItemToSpeciesRecord(
 }
 
 export default function App() {
-  // Fixed device session hydrated immediately so reloads & mobile app switches never lose the active account
-  const initialSession = useRef(loadFixedDeviceSession()).current;
-  const initialNav = useRef(
+  // Synchronous hydration directly from localStorage BEFORE first render (zero empty-array overwrites)
+  const initialSessionRef = useRef(loadFixedDeviceSession());
+  const initialSession = initialSessionRef.current;
+  const initialNavRef = useRef(
     initialSession ? loadAppNavigation(initialSession.account.accountId) : null
-  ).current;
+  );
+  const initialNav = initialNavRef.current;
 
   const [authLoading, setAuthLoading] = useState(!initialSession);
-  const [authToken, setAuthToken] = useState<string | null>(initialSession?.token ?? null);
+  const [authToken, setAuthToken] = useState<string | null>(() => initialSession?.token ?? null);
   const [authAccount, setAuthAccount] = useState<AuthAccountInfo | null>(
-    initialSession?.account ?? null
+    () => initialSession?.account ?? null
   );
+  const [registeredAccounts, setRegisteredAccounts] = useState<RegisteredAccountMetadata[]>(() =>
+    initialSession
+      ? upsertRegisteredAccount(
+          initialSession.account,
+          new Date(initialSession.savedAt).toISOString()
+        )
+      : loadRegisteredAccounts()
+  );
+  const [isSyncingUsers, setIsSyncingUsers] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState('magicbotslg@gmail.com');
   const [ownerConfigured, setOwnerConfigured] = useState(false);
   const [ownerManagedByEnv, setOwnerManagedByEnv] = useState(false);
 
-  // Navigation & UI state (hydrated per account so returning from another mobile app resumes exact screen)
-  const [activeTab, setActiveTab] = useState<ActiveTab>(initialNav?.activeTab ?? 'home');
+  // Navigation & UI state (hydrated per account; non-owners can never restore 'users' tab)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const savedTab = initialNav?.activeTab ?? 'home';
+    if (savedTab === 'users' && initialSession?.account.role !== 'owner') {
+      return 'home';
+    }
+    return savedTab;
+  });
   const [selectedTopic, setSelectedTopic] = useState<InfoTopic | null>(() =>
     initialNav?.selectedTopicId
       ? INFO_TOPICS.find((t) => t.id === initialNav.selectedTopicId) ?? null
       : null
   );
   const [selectedSpecies, setSelectedSpecies] = useState<ActiveSpeciesSelection | null>(
-    initialNav?.selectedSpecies ?? null
+    () => initialNav?.selectedSpecies ?? null
   );
-  const [showDbModal, setShowDbModal] = useState(Boolean(initialNav?.showDbModal));
+  const [showDbModal, setShowDbModal] = useState(() => Boolean(initialNav?.showDbModal));
   const hasRestoredScrollRef = useRef(false);
   const isFirstNavEffectRef = useRef(true);
+
+  const authAccountId = authAccount?.accountId ?? null;
+  const authAccountRole = authAccount?.role ?? null;
+  const isOwner = authAccountRole === 'owner';
 
   // Official database (read-only for common users, owner-editable)
   const [databaseItems, setDatabaseItems] = useState<DatabaseSpeciesItem[]>([]);
@@ -143,22 +168,24 @@ export default function App() {
 
   const persistCurrentNavigation = useCallback(
     (scrollOverride?: number) => {
-      if (!authAccount) return;
+      if (!authAccountId) return;
       const scrollY =
         typeof scrollOverride === 'number'
           ? scrollOverride
           : typeof window !== 'undefined'
             ? window.scrollY
             : 0;
-      saveAppNavigation(authAccount.accountId, {
-        activeTab,
+      const safeTab: ActiveTab =
+        activeTab === 'users' && authAccountRole !== 'owner' ? 'home' : activeTab;
+      saveAppNavigation(authAccountId, {
+        activeTab: safeTab,
         selectedTopicId: selectedTopic?.id ?? null,
         selectedSpecies,
         showDbModal,
         scrollY,
       });
     },
-    [authAccount, activeTab, selectedTopic, selectedSpecies, showDbModal]
+    [authAccountId, authAccountRole, activeTab, selectedTopic, selectedSpecies, showDbModal]
   );
 
   useEffect(() => {
@@ -166,7 +193,7 @@ export default function App() {
   }, [persistCurrentNavigation]);
 
   useEffect(() => {
-    if (!authAccount) return;
+    if (!authAccountId) return;
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         persistCurrentNavigation();
@@ -181,7 +208,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [authAccount, persistCurrentNavigation]);
+  }, [authAccountId, persistCurrentNavigation]);
 
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -196,14 +223,25 @@ export default function App() {
       setOwnerConfigured(Boolean(data.ownerConfigured));
       setOwnerManagedByEnv(Boolean(data.ownerManagedByEnv));
 
+      // Never trigger automatic logout if server returns authenticated: false or restarts.
+      // Only enrich active account metadata when confirmed; account changes happen exclusively via "Trocar de conta".
       if (authToken && data.authenticated && data.account) {
-        setAuthAccount(data.account);
-        saveFixedDeviceSession(data.account, authToken);
-      } else if (authToken && data.authenticated === false) {
-        // Server explicitly rejected an invalid/revoked token
-        clearFixedDeviceSession();
-        setAuthToken(null);
-        setAuthAccount(null);
+        const confirmed = data.account;
+        setAuthAccount((prev) => {
+          if (
+            prev &&
+            prev.accountId === confirmed.accountId &&
+            prev.username === confirmed.username &&
+            prev.displayName === confirmed.displayName &&
+            prev.role === confirmed.role &&
+            prev.createdAt === confirmed.createdAt
+          ) {
+            return prev;
+          }
+          return confirmed;
+        });
+        saveFixedDeviceSession(confirmed, authToken);
+        setRegisteredAccounts(upsertRegisteredAccount(confirmed));
       }
     } catch {
       // Never log out or switch accounts if temporarily offline or switching mobile apps
@@ -240,14 +278,7 @@ export default function App() {
             Authorization: `Bearer ${activeToken}`,
           },
         });
-        if (res.status === 401) {
-          clearFixedDeviceSession();
-          setAuthToken(null);
-          setAuthAccount(null);
-          setPersonalSpecies([]);
-          setGallery([]);
-          return;
-        }
+        // Block automatic logout even on 401/server restart; user stays logged in until clicking "Trocar de conta"
         if (!res.ok) return;
         const data = (await res.json()) as AccountWorkspaceData;
         setPersonalSpecies(Array.isArray(data.personalSpecies) ? data.personalSpecies : []);
@@ -265,67 +296,110 @@ export default function App() {
     [authToken]
   );
 
+  const refreshRegisteredUsers = useCallback(async () => {
+    if (!authToken || authAccountRole !== 'owner') return;
+    setIsSyncingUsers(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { accounts?: AuthAccountInfo[] };
+      if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+        setRegisteredAccounts(mergeRegisteredAccounts(data.accounts));
+      }
+    } catch {
+      // Preserve existing localStorage accounts list on network failure
+    } finally {
+      setIsSyncingUsers(false);
+    }
+  }, [authToken, authAccountRole]);
+
   useEffect(() => {
-    if (authAccount && authToken) {
+    if (authAccountId && authToken) {
       void refreshOfficialDatabase();
       void refreshAccountWorkspace(authToken);
     }
-  }, [authAccount, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
+  }, [authAccountId, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
 
-  // Only switches the fixed device account when the user explicitly completes login/register
-  const handleAuthenticated = (account: AuthAccountInfo, token: string) => {
-    const previousToken = authToken;
-    const previousAccountId = authAccount?.accountId;
-
-    // Persist new fixed device session immediately
-    saveFixedDeviceSession(account, token);
-
-    // Revoke previous session token in background when explicitly changing to another session
-    if (previousToken && previousToken !== token) {
-      void fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${previousToken}` },
-      }).catch(() => {
-        // Ignore network failure while revoking previous token
-      });
+  useEffect(() => {
+    if (isOwner && authToken) {
+      void refreshRegisteredUsers();
     }
+  }, [isOwner, authToken, refreshRegisteredUsers]);
 
-    // Restore the newly signed-in account's own saved navigation state (isolated per accountId)
-    const savedNav =
-      previousAccountId !== account.accountId ? loadAppNavigation(account.accountId) : null;
+  // Only switches the fixed device account when the user explicitly completes login/register via "Trocar de conta"
+  const handleAuthenticated = useCallback(
+    (account: AuthAccountInfo, token: string) => {
+      const previousToken = authToken;
+      const previousAccountId = authAccountId;
 
-    setSelectedSpecies(savedNav?.selectedSpecies ?? null);
-    setSelectedTopic(
-      savedNav?.selectedTopicId
-        ? INFO_TOPICS.find((t) => t.id === savedNav.selectedTopicId) ?? null
-        : null
-    );
-    setActiveTab(savedNav?.activeTab ?? 'home');
-    setShowDbModal(Boolean(savedNav?.showDbModal));
-    setPersonalSpecies([]);
-    setGallery([]);
-    setDatabaseSources(DEFAULT_DATABASE_SOURCES);
-    setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
-    setAuthToken(token);
-    setAuthAccount(account);
-    setIsSwitchingAccount(false);
-  };
+      // Persist active fixed session and lightweight account metadata permanently in localStorage
+      const enrichedAccount: AuthAccountInfo = {
+        ...account,
+        createdAt: account.createdAt || new Date().toISOString(),
+      };
+      saveFixedDeviceSession(enrichedAccount, token);
+      setRegisteredAccounts(upsertRegisteredAccount(enrichedAccount));
 
-  // Manual trigger: opens account switcher WITHOUT signing out or clearing the active fixed account
-  const handleOpenAccountSwitcher = () => {
+      // Revoke previous session token in background when explicitly changing to another session
+      if (previousToken && previousToken !== token) {
+        void fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${previousToken}` },
+        }).catch(() => {
+          // Ignore network failure while revoking previous token
+        });
+      }
+
+      // Restore the newly signed-in account's own saved navigation state (isolated per accountId)
+      const savedNav =
+        previousAccountId !== enrichedAccount.accountId
+          ? loadAppNavigation(enrichedAccount.accountId)
+          : null;
+      const nextTab =
+        savedNav?.activeTab === 'users' && enrichedAccount.role !== 'owner'
+          ? 'home'
+          : (savedNav?.activeTab ?? 'home');
+
+      setSelectedSpecies(savedNav?.selectedSpecies ?? null);
+      setSelectedTopic(
+        savedNav?.selectedTopicId
+          ? INFO_TOPICS.find((t) => t.id === savedNav.selectedTopicId) ?? null
+          : null
+      );
+      setActiveTab(nextTab);
+      setShowDbModal(Boolean(savedNav?.showDbModal));
+      setPersonalSpecies([]);
+      setGallery([]);
+      setDatabaseSources(DEFAULT_DATABASE_SOURCES);
+      setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
+      setAuthToken(token);
+      setAuthAccount(enrichedAccount);
+      setIsSwitchingAccount(false);
+    },
+    [authToken, authAccountId]
+  );
+
+  // Manual trigger: opens account switcher EXCLUSIVELY on explicit click of "Trocar de conta"
+  const handleOpenAccountSwitcher = useCallback(() => {
     persistCurrentNavigation();
     setIsSwitchingAccount(true);
     void refreshAuthStatus();
-  };
+  }, [persistCurrentNavigation, refreshAuthStatus]);
 
   // Search catalog combines Official Database + THIS signed-in account's Personal Database only
+  const authDisplayName = authAccount?.displayName || 'Minha conta';
   const fullCatalog = useMemo(() => {
     const officialMapped = databaseItems.map(mapOfficialItemToSpeciesRecord);
     const personalMapped = personalSpecies.map((sp) =>
-      mapPersonalItemToSpeciesRecord(sp, authAccount?.displayName || 'Minha conta')
+      mapPersonalItemToSpeciesRecord(sp, authDisplayName)
     );
     return [...personalMapped, ...officialMapped, ...ARBORETUM_CATALOG];
-  }, [databaseItems, personalSpecies, authAccount]);
+  }, [databaseItems, personalSpecies, authDisplayName]);
 
   const enabledDatabaseNames = useMemo(
     () => databaseSources.filter((s) => s.enabled).map((s) => s.name),
@@ -355,11 +429,15 @@ export default function App() {
     }
   }, [activeTab, selectedTopic, selectedSpecies, initialNav]);
 
-  const handleSelectTab = (tab: ActiveTab) => {
-    setSelectedTopic(null);
-    setSelectedSpecies(null);
-    setActiveTab(tab);
-  };
+  const handleSelectTab = useCallback(
+    (tab: ActiveTab) => {
+      if (tab === 'users' && authAccountRole !== 'owner') return;
+      setSelectedTopic(null);
+      setSelectedSpecies(null);
+      setActiveTab(tab);
+    },
+    [authAccountRole]
+  );
 
   // Visualização informativa a partir do Início — NÃO registra na Minha Galeria
   const handleSelectSpeciesFromHome = (species: SpeciesRecord) => {
@@ -683,6 +761,13 @@ export default function App() {
                 onOpenExternalConfig={() => setShowDbModal(true)}
                 onDatabaseMutated={() => void refreshOfficialDatabase()}
               />
+            ) : isOwner && activeTab === 'users' ? (
+              <UsersView
+                accounts={registeredAccounts}
+                currentAccountId={authAccount.accountId}
+                isSyncing={isSyncingUsers}
+                onRefresh={() => void refreshRegisteredUsers()}
+              />
             ) : (
               <GalleryView
                 accountDisplayName={authAccount.displayName}
@@ -697,6 +782,7 @@ export default function App() {
           <BottomNav
             activeTab={activeTab}
             galleryCount={gallery.length}
+            isOwner={isOwner}
             onSelectTab={handleSelectTab}
           />
 

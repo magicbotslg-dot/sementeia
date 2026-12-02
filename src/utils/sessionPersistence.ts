@@ -5,11 +5,13 @@ import type {
   InfoTopic,
   JabotSessionInfo,
   JabotSpecimenRecord,
+  RegisteredAccountMetadata,
   SpeciesRecord,
   VerificationFailureReport,
 } from '../types/species';
 
 const FIXED_SESSION_KEY = 'sementia_fixed_device_session_v1';
+const REGISTERED_ACCOUNTS_KEY = 'sementia_registered_accounts_v1';
 const NAV_STATE_PREFIX = 'sementia_nav_state_v1:';
 const SCAN_STATE_PREFIX = 'sementia_scan_state_v1:';
 const DB_NAV_PREFIX = 'sementia_db_nav_v1:';
@@ -132,6 +134,10 @@ export function loadFixedDeviceSession(): StoredDeviceSession | null {
       username: parsed.account.username,
       displayName: parsed.account.displayName,
       role: parsed.account.role,
+      createdAt:
+        typeof parsed.account.createdAt === 'string' && parsed.account.createdAt.trim()
+          ? parsed.account.createdAt.trim()
+          : undefined,
     },
     savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
   };
@@ -140,7 +146,13 @@ export function loadFixedDeviceSession(): StoredDeviceSession | null {
 export function saveFixedDeviceSession(account: AuthAccountInfo, token: string): void {
   safeWriteJson(FIXED_SESSION_KEY, {
     token,
-    account,
+    account: {
+      accountId: account.accountId,
+      username: account.username,
+      displayName: account.displayName,
+      role: account.role,
+      createdAt: account.createdAt,
+    },
     savedAt: Date.now(),
   } satisfies StoredDeviceSession);
 }
@@ -149,9 +161,139 @@ export function clearFixedDeviceSession(): void {
   safeRemoveKey(FIXED_SESSION_KEY);
 }
 
+// === 1B. REGISTERED ACCOUNTS LIGHTWEIGHT METADATA (NO PASSWORDS, NO HEAVY IMAGES) ===
+
+function normalizeRegisteredMetadata(
+  item: Partial<AuthAccountInfo> | Partial<RegisteredAccountMetadata> | null | undefined,
+  fallbackIso?: string
+): RegisteredAccountMetadata | null {
+  if (
+    !item ||
+    typeof item.accountId !== 'string' ||
+    !item.accountId.trim() ||
+    typeof item.username !== 'string' ||
+    !item.username.trim() ||
+    typeof item.displayName !== 'string' ||
+    !item.displayName.trim() ||
+    (item.role !== 'owner' && item.role !== 'user')
+  ) {
+    return null;
+  }
+
+  const rawDate =
+    typeof item.createdAt === 'string' && item.createdAt.trim()
+      ? item.createdAt.trim()
+      : fallbackIso || new Date().toISOString();
+
+  return {
+    accountId: item.accountId.trim(),
+    username: item.username.trim(),
+    displayName: item.displayName.trim(),
+    role: item.role,
+    createdAt: rawDate,
+  };
+}
+
+export function loadRegisteredAccounts(): RegisteredAccountMetadata[] {
+  const parsed = safeReadJson<unknown>(REGISTERED_ACCOUNTS_KEY);
+  if (!Array.isArray(parsed)) return [];
+  const result: RegisteredAccountMetadata[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of parsed) {
+    const normalized = normalizeRegisteredMetadata(
+      raw as Partial<RegisteredAccountMetadata>
+    );
+    if (!normalized) continue;
+    const dedupKey = `${normalized.accountId}|${normalized.username.toLowerCase()}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    result.push(normalized);
+  }
+
+  return result;
+}
+
+export function mergeRegisteredAccounts(
+  incoming: Array<Partial<AuthAccountInfo> | Partial<RegisteredAccountMetadata>>,
+  fallbackIso?: string
+): RegisteredAccountMetadata[] {
+  const existing = loadRegisteredAccounts();
+  const byId = new Map<string, RegisteredAccountMetadata>();
+  const idByUsername = new Map<string, string>();
+
+  for (const acc of existing) {
+    byId.set(acc.accountId, acc);
+    idByUsername.set(acc.username.toLowerCase(), acc.accountId);
+  }
+
+  let changed = false;
+
+  for (const raw of incoming) {
+    const existingId =
+      raw && typeof raw.accountId === 'string' && byId.has(raw.accountId.trim())
+        ? raw.accountId.trim()
+        : raw && typeof raw.username === 'string'
+          ? idByUsername.get(raw.username.trim().toLowerCase())
+          : undefined;
+    const prev = existingId ? byId.get(existingId) : undefined;
+    const normalized = normalizeRegisteredMetadata(raw, prev?.createdAt || fallbackIso);
+    if (!normalized) continue;
+
+    // Preserve original creation date when incoming payload lacks one
+    const resolvedCreatedAt =
+      typeof raw?.createdAt === 'string' && raw.createdAt.trim()
+        ? raw.createdAt.trim()
+        : prev?.createdAt || normalized.createdAt;
+
+    const merged: RegisteredAccountMetadata = {
+      accountId: normalized.accountId,
+      username: normalized.username,
+      displayName: normalized.displayName,
+      role: normalized.role,
+      createdAt: resolvedCreatedAt,
+    };
+
+    if (
+      !prev ||
+      prev.accountId !== merged.accountId ||
+      prev.username !== merged.username ||
+      prev.displayName !== merged.displayName ||
+      prev.role !== merged.role ||
+      prev.createdAt !== merged.createdAt
+    ) {
+      if (prev && prev.accountId !== merged.accountId) {
+        byId.delete(prev.accountId);
+      }
+      byId.set(merged.accountId, merged);
+      idByUsername.set(merged.username.toLowerCase(), merged.accountId);
+      changed = true;
+    }
+  }
+
+  const list = Array.from(byId.values()).sort((a, b) => {
+    if (a.role === 'owner' && b.role !== 'owner') return -1;
+    if (b.role === 'owner' && a.role !== 'owner') return 1;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+
+  if (changed && list.length > 0) {
+    safeWriteJson(REGISTERED_ACCOUNTS_KEY, list);
+  }
+
+  return list;
+}
+
+export function upsertRegisteredAccount(
+  account: AuthAccountInfo,
+  fallbackIso?: string
+): RegisteredAccountMetadata[] {
+  return mergeRegisteredAccounts([account], fallbackIso);
+}
+
 // === 2. PER-ACCOUNT APP NAVIGATION STATE ===
 
-const VALID_TABS = new Set<ActiveTab>(['home', 'scan', 'database', 'gallery']);
+const VALID_TABS = new Set<ActiveTab>(['home', 'scan', 'database', 'gallery', 'users']);
 const VALID_TOPIC_IDS = new Set<InfoTopic['id']>([
   'arboretum',
   'magicbots',

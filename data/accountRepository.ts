@@ -10,6 +10,7 @@ export interface PublicAccountInfo {
   username: string;
   displayName: string;
   role: AccountRole;
+  createdAt?: string;
 }
 
 interface StoredUserAccount {
@@ -23,6 +24,7 @@ interface StoredUserAccount {
 interface AccountsIndexState {
   ownerDisplayName: string;
   ownerPasswordHash: string | null;
+  ownerCreatedAt?: string;
   users: StoredUserAccount[];
 }
 
@@ -217,6 +219,7 @@ function loadIndex(rootDir: string): AccountsIndexState {
     return {
       ownerDisplayName: 'Dono do SementIA',
       ownerPasswordHash: null,
+      ownerCreatedAt: undefined,
       users: [],
     };
   }
@@ -232,12 +235,17 @@ function loadIndex(rootDir: string): AccountsIndexState {
         typeof parsed.ownerPasswordHash === 'string' && parsed.ownerPasswordHash.includes(':')
           ? parsed.ownerPasswordHash
           : null,
+      ownerCreatedAt:
+        typeof parsed.ownerCreatedAt === 'string' && parsed.ownerCreatedAt.trim()
+          ? parsed.ownerCreatedAt.trim()
+          : undefined,
       users: Array.isArray(parsed.users) ? parsed.users : [],
     };
   } catch {
     return {
       ownerDisplayName: 'Dono do SementIA',
       ownerPasswordHash: null,
+      ownerCreatedAt: undefined,
       users: [],
     };
   }
@@ -388,6 +396,7 @@ export function verifySessionToken(
         username: getConfiguredOwnerEmail(),
         displayName: index.ownerDisplayName,
         role: 'owner',
+        createdAt: index.ownerCreatedAt,
       };
     }
 
@@ -400,6 +409,7 @@ export function verifySessionToken(
       username: user.username,
       displayName: user.displayName,
       role: 'user',
+      createdAt: user.createdAt,
     };
   } catch {
     return null;
@@ -445,6 +455,9 @@ export function claimOwnerAccount(
 
   index.ownerPasswordHash = hashPassword(trimmedPassword);
   index.ownerDisplayName = sanitizeShortText(displayName, 'Dono do SementIA', 60);
+  if (!index.ownerCreatedAt) {
+    index.ownerCreatedAt = new Date().toISOString();
+  }
   saveIndex(rootDir, index);
 
   // Ensure isolated workspace exists for owner
@@ -455,6 +468,7 @@ export function claimOwnerAccount(
     username: getConfiguredOwnerEmail(),
     displayName: index.ownerDisplayName,
     role: 'owner',
+    createdAt: index.ownerCreatedAt,
   };
   return { account, token: createSessionToken(account) };
 }
@@ -509,6 +523,7 @@ export function registerStandardAccount(
     username: newUser.username,
     displayName: newUser.displayName,
     role: 'user',
+    createdAt: newUser.createdAt,
   };
   return { account, token: createSessionToken(account) };
 }
@@ -543,12 +558,18 @@ export function authenticateAccount(
       );
     }
 
+    if (!index.ownerCreatedAt) {
+      index.ownerCreatedAt = new Date().toISOString();
+      saveIndex(rootDir, index);
+    }
+
     getAccountWorkspace(rootDir, 'owner_primary');
     const account: PublicAccountInfo = {
       accountId: 'owner_primary',
       username: getConfiguredOwnerEmail(),
       displayName: index.ownerDisplayName,
       role: 'owner',
+      createdAt: index.ownerCreatedAt,
     };
     return { account, token: createSessionToken(account) };
   }
@@ -565,8 +586,36 @@ export function authenticateAccount(
     username: user.username,
     displayName: user.displayName,
     role: 'user',
+    createdAt: user.createdAt,
   };
   return { account, token: createSessionToken(account) };
+}
+
+export function listRegisteredAccountsMetadata(rootDir: string): PublicAccountInfo[] {
+  const index = loadIndex(rootDir);
+  const accounts: PublicAccountInfo[] = [];
+
+  if (index.ownerPasswordHash || isOwnerEnvPasswordConfigured()) {
+    accounts.push({
+      accountId: 'owner_primary',
+      username: getConfiguredOwnerEmail(),
+      displayName: index.ownerDisplayName,
+      role: 'owner',
+      createdAt: index.ownerCreatedAt,
+    });
+  }
+
+  for (const user of index.users) {
+    accounts.push({
+      accountId: user.accountId,
+      username: user.username,
+      displayName: user.displayName,
+      role: 'user',
+      createdAt: user.createdAt,
+    });
+  }
+
+  return accounts;
 }
 
 // === ISOLATED ACCOUNT WORKSPACE ("CAIXA INDIVIDUAL") ===

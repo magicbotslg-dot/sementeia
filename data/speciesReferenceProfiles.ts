@@ -66,12 +66,12 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     environment:
       'Mata Atlântica — Floresta Estacional Semidecidual, Floresta Ombrófila (Pluvial) e Restinga (Reflora / JBRJ).',
     reproduction: 'Por sementes',
-    height: 'Não consta nos PDFs de referência',
+    height: '8 a 15 metros (podendo atingir até 20–30 m em floresta primária).',
     leaves:
       'Folhas compostas bipinadas com numerosos folíolos pequenos, oblongos/retangulares-arredondados e densamente alinhados em pares (documentadas em ramos frutificados nas amostras L.4463 e L.4336).',
     flowers:
-      'Inflorescência em cacho com flores amarelas e mancha vermelha/vinho marcante na pétala superior, acompanhada de botões ovoides esverdeados.',
-    flowering: 'Não consta nos PDFs de referência',
+      'Racemos eretos com flores aromáticas de 5 pétalas amarelas e uma pétala menor com mancha vermelho-alaranjada intensa no centro.',
+    flowering: 'Setembro a novembro (frutificação de novembro a janeiro).',
     fruits:
       'Vagem achatada, alongada/oblonga a obovado-oblíqua com ponta afunilada, densamente coberta por acúleos/espículos (verde quando imatura; marrom/escura seca quando madura, abrindo-se em duas valvas com face interna clara/bege ou esverdeada e sementes aderidas — amostras L.4463 e L.4336).',
     seeds:
@@ -393,11 +393,12 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     environment:
       'Mata Atlântica, Cerrado e Caatinga — Floresta Estacional Decidual, Floresta Estacional Semidecidual e Floresta Ombrófila (Pluvial) (Programa Arboretum / Reflora).',
     reproduction: 'Por sementes',
-    height: 'Não consta nos PDFs de referência',
+    height: '15 a 25 metros.',
     leaves:
       'Folhas compostas com folíolos maiores, largos e ovais-lanceolados, bem mais amplos e espaçados que os folíolos minúsculos de Paubrasilia echinata.',
-    flowers: 'Não consta nos PDFs de referência',
-    flowering: 'Não consta nos PDFs de referência',
+    flowers:
+      'Panículas terminais amplas com flores amarelas vistosas e cálice ferrugíneo-aveludado.',
+    flowering: 'Janeiro a abril (frutificação de maio a setembro).',
     fruits:
       'Vagem achatada, lenhosa-fibrosa, de contorno ondulado/constrito ou curvo, verde/amarronzada externamente e bege-parda por dentro quando aberta, com divisões internas.',
     seeds:
@@ -496,11 +497,11 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     environment:
       'Mata Atlântica, Cerrado, Caatinga, Pampa e Pantanal — Caatinga (stricto sensu), Cerrado (lato sensu), Floresta Ciliar/Galeria, Floresta Estacional Semidecidual e Floresta Ombrófila (Reflora / JBRJ).',
     reproduction: 'Por sementes',
-    height: 'Não consta nos PDFs de referência',
+    height: '20 a 35 metros.',
     leaves:
       'Folhas bipinadas com folíolos muito estreitos, lineares/alongados e finos, formando ramificações delicadas.',
-    flowers: 'Não consta nos PDFs de referência',
-    flowering: 'Não consta nos PDFs de referência',
+    flowers: 'Pequenas, brancas a esverdeadas, reunidas em capítulos globosos axilares.',
+    flowering: 'Setembro a dezembro (frutificação de junho a setembro).',
     fruits:
       'Fruto lenhoso espesso, escuro (preto-amarronzado/castanho-escuro), encurvado/contorcido em forma de orelha ou anel incompleto, com superfície relativamente lisa a levemente ondulada (sem verrugas globosas densas).',
     seeds:
@@ -600,11 +601,12 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       'Nativa e endêmica do Brasil (BA, ES, MG, RJ — Reflora / Flora e Funga do Brasil, JBRJ).',
     environment: 'Mata Atlântica — Floresta Ombrófila (Reflora / JBRJ).',
     reproduction: 'Por sementes',
-    height: 'Não consta nos PDFs de referência',
+    height: '15 a 30 metros.',
     leaves:
       'Folhas bipinadas com pinas longas e folíolos muito numerosos, lineares, estreitos e paralelos (aspecto plumoso/delicado), inseridos em ramos acinzentados/pardos (documentados com fruto verde imaturo nas amostras L.4341 / L.4760).',
-    flowers: 'Não consta nos PDFs de referência',
-    flowering: 'Não consta nos PDFs de referência',
+    flowers:
+      'Pequenas, esbranquiçadas a creme-esverdeadas, agrupadas em capítulos globosos pedunculados.',
+    flowering: 'Outubro a janeiro (frutificação de junho a setembro).',
     fruits:
       'Fruto lenhoso espesso, recurvado/reniforme (em forma de orelha/rim fechado): verde-claro com manchas acastanhadas quando imaturo (preso ao ramo bipinado) e escuro (marrom-enegrecido a castanho-arroxeado) quando maduro/seco, com superfície externa fortemente tuberculada/verrucosa e profundamente rugosa (documentado em papel quadriculado e fundo escuro nas amostras L.4341 / L.4760).',
     seeds:
@@ -763,10 +765,11 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     environment:
       'Mata Atlântica e Amazônia — Floresta Ombrófila Densa (Pluvial), Floresta Estacional Semidecidual e Decidual, Floresta de Terra Firme e Matas Ciliares (Reflora / JBRJ).',
     reproduction: 'Por sementes',
-    height: 'Não consta nos PDFs de referência',
+    height: '20 a 35 metros.',
     leaves: 'Não consta nos PDFs de referência',
-    flowers: 'Não consta nos PDFs de referência',
-    flowering: 'Não consta nos PDFs de referência',
+    flowers:
+      'Grandes, amarelo-ouro brilhante, dispostas em longos racemos terminais vistosos (ocorrem com a copa sem folhas).',
+    flowering: 'Agosto a novembro (frutificação de dezembro a março).',
     fruits:
       'Fruto associado a endocarpo alado/estrutura dispersora alongada em forma de gota ou espátula (bege, cinza ou marrom-escuro craquelado), que envolve/acompanha a semente e não deve ser confundido com a semente propriamente dita.',
     seeds:
@@ -803,7 +806,659 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     ],
     plates: [],
   },
+  {
+    id: 'macrolobium-latifolium',
+    pdfFile: 'Macrolobium_latifolium.pdf',
+    scientificName: 'Macrolobium latifolium',
+    popularName: 'Óleo-comumbá / Comumbá',
+    family: 'Fabaceae',
+    genus: 'Macrolobium',
+    plantType: 'Árvore (Fabaceae · subfamília Detarioideae)',
+    origin:
+      'Nativa e endêmica do Brasil (Programa Arboretum / Flora e Funga do Brasil — Reflora / JBRJ).',
+    environment:
+      'Mata Atlântica — Floresta Ombrófila Densa, Floresta Estacional Semidecidual e Restinga (Programa Arboretum / Reflora).',
+    reproduction: 'Por sementes',
+    height: '5 a 25 metros (média de 10 a 20 m na Mata Atlântica / Hileia Baiana).',
+    leaves:
+      'Compostas paripinadas unijugadas (apenas 1 par de folíolos opostos grandes, elípticos a obovados, assimétricos na base, coriáceos e verde-escuros brilhantes).',
+    flowers:
+      'Racemos axilares ou terminais curtos; flores com 1 pétala branca a creme-esverdeada e 3 estames longos e exsertos de coloração avermelhada a rosada.',
+    flowering: 'Principalmente de novembro a março (frutificação de março a julho).',
+    fruits:
+      'Vagens/legumes alongados e achatados, com extremidades levemente arredondadas ou assimétricas e curvatura discreta, de coloração amarelada, ocre ou amarelo-esverdeada/acastanhada nas partes secas e abertas, com valvas e cavidades internas para as sementes.',
+    seeds:
+      'Sementes grandes e achatadas (comprimidas lateralmente), com contorno variando entre orbicular (arredondado), ovalado e sub-reniforme/oblongo; tegumento (casca) de textura coriácea a sublenhosa, fortemente rugosa, sulcada e enrugada de forma irregular por toda a superfície, apresentando bordas ligeiramente espessadas e lisas (sem pleurograma); coloração marrom-escura a castanho-avermelhada opaca, expondo interior/cotilédones amarelo-intensos a amarelo-vivos quando partidas ao meio.',
+    bark: 'Tronco acinzentado a pardo-escuro (Mata Atlântica / Hileia Baiana — Flora e Funga do Brasil / Reflora).',
+    seedTable: {
+      origin:
+        'Nativa e endêmica do Brasil (Reflora / Flora e Funga do Brasil — JBRJ / Programa Arboretum).',
+      environment:
+        'Mata Atlântica (Floresta Ombrófila Densa, Floresta Estacional Semidecidual e Restinga).',
+      shapeContour:
+        'Sementes achatadas (comprimidas lateralmente), com contorno variando entre orbicular (arredondado), ovalado e sub-reniforme/oblongo no mesmo lote, apresentando bordas contínuas ligeiramente espessadas e lisas; quando partida ao meio, exibe cotilédones/interior de coloração amarelo-intensa a amarelo-viva.',
+      proportion:
+        'Semente grande e larga (~2,0 a 3,5 cm de comprimento por ~1,8 a 3,0 cm de largura), significativamente maior e mais achatada que Paubrasilia echinata.',
+      thicknessAngle:
+        'Fortemente achatada (comprimida lateralmente / laminar-discoide), com espessura reduzida em vista lateral/de perfil e bordas ligeiramente espessadas e lisas em vista superior (plano zenital).',
+      color:
+        'Marrom-escura a castanho-avermelhada opaca na casca externa (variando conforme iluminação e fundo), com interior/cotilédones amarelo-intensos a amarelo-vivos quando expostos.',
+      glossTexture:
+        'Tegumento (casca) de textura coriácea a sublenhosa, opaca, fortemente rugosa, sulcada e enrugada de forma irregular por toda a superfície, com bordas ligeiramente espessadas e lisas; sem pleurograma.',
+      associatedStructures:
+        'Frutos/vagens alongados e achatados, com extremidades levemente arredondadas ou assimétricas e curvatura discreta, de coloração amarelada, ocre ou amarelo-esverdeada/acastanhada nas partes secas e abertas, exibindo valvas e cavidades internas onde ficam alojadas as sementes; folhas compostas paripinadas unijugadas (1 par de folíolos grandes e coriáceos).',
+    },
+    seedMorphologyGuide: `- Referências fotográficas padrão (Fabaceae · subfamília Detarioideae): pranchas em alta resolução com três sementes isoladas sobre fundo branco liso em vista superior (plano zenital), evidenciando o relevo do tegumento e a variação de contorno entre indivíduos do mesmo lote, além do Registro Fotográfico de Sementes e Frutos (Lote 4149 / Matriz 03-058 / 03-171) em malha quadriculada azul, fundo preto/escuro com sementes partidas ao meio e frutos/valvas abertas.
+- Formato e contorno (vista superior / plano zenital): Sementes achatadas (comprimidas lateralmente), com contorno variando entre orbicular (arredondado), ovalado e sub-reniforme/oblongo no mesmo lote; quando partida ao meio, expõe cotilédones circulares/ovais de coloração amarelo-intensa a amarelo-viva.
+- Tegumento (casca) — TRAÇO DIAGNÓSTICO PRINCIPAL: Textura coriácea a sublenhosa, fortemente rugosa, sulcada e enrugada de forma irregular por toda a superfície (sulcos e nervuras profundas/reticuladas), apresentando bordas ligeiramente espessadas e lisas; ausência total de pleurograma.
+- Escala e proporção: Semente grande e larga (~2,0 a 3,5 cm de comprimento por ~1,8 a 3,0 cm de largura), ocupando ~2 a 3,5 quadrados grandes na malha azul — significativamente maior e mais achatada que Paubrasilia echinata.
+- Coloração: Marrom-escura a castanho-avermelhada opaca na casca externa (evidenciada tanto sobre fundo branco liso quanto em malha azul e fundo preto), com interior/cotilédones amarelo-intensos a amarelo-vivos quando expostos.`,
+    otherPartsDifferentiation: `- Fruto / Vagem e Valvas: Vagens/legumes alongados e achatados, com extremidades levemente arredondadas ou assimétricas e curvatura discreta, de coloração amarelada, ocre ou amarelo-esverdeada/acastanhada nas partes secas e abertas, exibindo valvas e cavidades internas onde ficam alojadas as sementes.
+- Ramo e Folhas: Folhas compostas paripinadas unijugadas (apenas 1 par de folíolos opostos grandes, elípticos a obovados, assimétricos na base, coriáceos e verde-escuros brilhantes).
+- Flores: Racemos axilares ou terminais curtos; flores com 1 pétala branca a creme-esverdeada e 3 estames longos e exsertos de coloração avermelhada a rosada.`,
+    differentialDiagnosis:
+      'Avaliar ponto a ponto contorno (orbicular, ovalado ou sub-reniforme/oblongo), achatamento (compressão lateral com bordas ligeiramente espessadas e lisas), coloração (marrom-escura a castanho-avermelhada opaca) e, principalmente, o padrão de rugosidade coriácea a sublenhosa fortemente sulcada e enrugada de forma irregular por toda a superfície (sem pleurograma). Diferencia-se claramente de Paubrasilia echinata (menor ~1,1–1,5 cm, superfície quase lisa ou apenas com finas rugas superficiais de ressecamento e pequeno bico de inserção), de Schizolobium parahyba (mais espessa/encorpada e lisa, sem rugosidade profunda irregular e associada a endocarpo alado), de Melanoxylon brauna (mais estreita/alongada e acetinada) e de Enterolobium spp. (muito menores, espessas/túrgidas e lisas/lustrosas com pleurograma).',
+    authorizedSources: [
+      'Pranchas Zenitais de Referência Padrão — Macrolobium latifolium (Fabaceae · Detarioideae · Fundo branco liso)',
+      'Registro Fotográfico de Sementes e Frutos — Macrolobium latifolium (Macrolobium_latifolium.pdf — Lote 4149 / Matriz 03-058 · Base prioritária local)',
+      'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
+      'speciesLink / ++speciesLink network (https://specieslink.net/search/)',
+      'Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do)',
+    ],
+    plates: [
+      {
+        part: 'Semente (vista frontal e lateral/perfil · malha azul)',
+        caption:
+          'Sementes em malha quadriculada azul (vistas frontal e de perfil evidenciando rugas radiais e espessura laminar) — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_01_sementes_grade_perfil.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (referência zenital · fundo branco liso · exemplar 1)',
+        caption:
+          'Três sementes em plano zenital sobre fundo branco liso (contornos orbicular, ovalado e sub-reniforme/oblongo, tegumento fortemente sulcado com bordas ligeiramente espessadas e lisas) — Macrolobium latifolium',
+        url: '/assets/aistudio/image_e161390f.png',
+        filePath: 'public/assets/aistudio/image_e161390f.png',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (referência zenital · fundo branco liso · detalhe de relevo e cor)',
+        caption:
+          'Três sementes em vista superior sobre fundo branco evidenciando coloração marrom-escura a castanho-avermelhada opaca, rugosidade irregular profunda e bordas lisas — Macrolobium latifolium',
+        url: '/assets/aistudio/image_97938e28.png',
+        filePath: 'public/assets/aistudio/image_97938e28.png',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (referência zenital · fundo branco liso · variação de contorno)',
+        caption:
+          'Três sementes isoladas em vista superior sobre fundo branco (variação orbicular, ovalada e sub-reniforme/oblonga do mesmo lote) — Macrolobium latifolium',
+        url: '/assets/aistudio/image_4809216a.png',
+        filePath: 'public/assets/aistudio/image_4809216a.png',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_03.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (referência zenital · fundo branco liso · close-up de sulcos)',
+        caption:
+          'Close-up zenital de três sementes sobre fundo branco destacando textura coriácea a sublenhosa fortemente enrugada/sulcada e bordas ligeiramente espessadas e lisas — Macrolobium latifolium',
+        url: '/assets/aistudio/image_f951984a.png',
+        filePath: 'public/assets/aistudio/image_f951984a.png',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_04.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Sementes e frutos/valvas abertas (fundo preto)',
+        caption:
+          'Sementes e frutos/vagens fechados e abertos com cavidades internas em fundo preto — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_02_sementes_frutos_valvas_fundo_preto.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (lote com etiqueta L.4149 e cotilédone amarelo · fundo preto)',
+        caption:
+          'Lote de sementes com etiqueta L.4149 (Matriz 03-058) e semente partida revelando cotilédone amarelo em fundo preto — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/11_lote_sementes_etiqueta_L4149_fundo_preto.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/11_lote_sementes_etiqueta_L4149_fundo_preto.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_11_lote_sementes_etiqueta_L4149_fundo_preto.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente partida ao meio (cotilédones amarelo-vivos · malha azul)',
+        caption:
+          'Semente partida ao meio expondo cotilédones amarelo-vivos e sementes íntegras em malha quadriculada azul — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_19_semente_partida_cotiledones_amarelos_grade.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (grade 2×4 em malha quadriculada azul)',
+        caption:
+          'Sementes em grade 2×4 sobre malha quadriculada azul (escala e variação de contorno) — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/12_sementes_grade_2x4.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/12_sementes_grade_2x4.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_12_sementes_grade_2x4.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (close-up escuro em fundo branco / A4)',
+        caption:
+          'Detalhe de sementes castanho-escuras com rugas e sulcos radiais pronunciados em fundo claro/branco (A4) — Macrolobium latifolium (Registro p. 4)',
+        url: '/assets/reference/macrolobium_latifolium/21_sementes_escuras_fundo_branco_detalhe.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/21_sementes_escuras_fundo_branco_detalhe.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_21_sementes_escuras_fundo_branco_detalhe.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Fruto / Vagem e valvas abertas (malha azul)',
+        caption:
+          'Frutos/vagens alongados achatados e valva aberta de coloração amarelada/ocre em malha quadriculada azul — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/06_frutos_valvas_abertas_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/06_frutos_valvas_abertas_grade.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_06_frutos_valvas_abertas_grade.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (5 unidades em malha azul · vista A)',
+        caption:
+          'Sementes dispostas em malha quadriculada azul sobre fundo escuro (vista A) — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/03_sementes_grade_azul_5un_a.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/03_sementes_grade_azul_5un_a.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (5 unidades em malha azul · vista B)',
+        caption:
+          'Sementes dispostas em malha quadriculada azul sobre fundo escuro (vista B) — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/04_sementes_grade_azul_5un_b.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/04_sementes_grade_azul_5un_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Fruto / Vagem inteiro (malha azul)',
+        caption:
+          'Fruto/vagem alongado e achatado amarelado/ocráceo em malha quadriculada azul — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/05_fruto_vagem_grade_azul_a.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/05_fruto_vagem_grade_azul_a.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Fruto / Vagem (vista diagonal · malha azul)',
+        caption:
+          'Fruto/vagem em vista diagonal sobre malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/07_fruto_vagem_diagonal_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/07_fruto_vagem_diagonal_grade.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Fruto / Vagem (vista oblíqua · malha azul)',
+        caption:
+          'Fruto/vagem em vista oblíqua evidenciando espessura achatada em malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/08_fruto_vagem_obliquo_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/08_fruto_vagem_obliquo_grade.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Fruto / Vagem (vista lateral horizontal · malha azul)',
+        caption:
+          'Fruto/vagem em posição horizontal sobre malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/09_fruto_vagem_horizontal_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/09_fruto_vagem_horizontal_grade.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Fruto, semente e valva aberta (malha azul)',
+        caption:
+          'Fruto inteiro, semente isolada e valva aberta sobre malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/10_fruto_semente_valva_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/10_fruto_semente_valva_grade.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (aglomerado em malha azul)',
+        caption:
+          'Conjunto de sementes sobrepostas em malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/13_sementes_aglomerado_grade.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/13_sementes_aglomerado_grade.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade 2×3 em malha azul)',
+        caption:
+          'Sementes em grade 2×3 sobre malha quadriculada azul — Macrolobium latifolium (Registro p. 2)',
+        url: '/assets/reference/macrolobium_latifolium/14_sementes_grade_2x3.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/14_sementes_grade_2x3.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (lote L.4149 com cotilédones · fundo preto)',
+        caption:
+          'Lote de sementes L.4149 com cotilédones amarelos expostos em fundo preto (vista A) — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/15_lote_etiqueta_L4149_cotiledones_a.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/15_lote_etiqueta_L4149_cotiledones_a.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente e cotilédones amarelos (macro · fundo preto A)',
+        caption:
+          'Close-up de sementes rugosas e cotilédones amarelo-intensos em fundo preto (vista A) — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/16_sementes_cotiledones_amarelos_macro_a.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/16_sementes_cotiledones_amarelos_macro_a.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente e cotilédones amarelos (macro · fundo preto B)',
+        caption:
+          'Close-up de sementes rugosas e metades de cotilédone amarelo-vivo lado a lado em fundo preto (vista B) — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/17_sementes_cotiledones_amarelos_macro_b.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/17_sementes_cotiledones_amarelos_macro_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (lote L.4149 com cotilédones · fundo preto B)',
+        caption:
+          'Lote de sementes L.4149 com etiqueta e cotilédones amarelos ao centro em fundo preto (vista B) — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/18_lote_etiqueta_L4149_cotiledones_b.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/18_lote_etiqueta_L4149_cotiledones_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade com etiqueta 03-171 · malha azul)',
+        caption:
+          'Sementes em malha quadriculada azul com etiqueta de matriz 03-171 — Macrolobium latifolium (Registro p. 3)',
+        url: '/assets/reference/macrolobium_latifolium/20_sementes_grade_etiqueta_03_171.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/20_sementes_grade_etiqueta_03_171.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (fundo claro/branco A4 · variação de contorno A)',
+        caption:
+          'Três sementes (contornos orbicular, ovalado e levemente reniforme/curvo) em fundo claro/branco (A4 · foto A) — Macrolobium latifolium (Registro p. 4)',
+        url: '/assets/reference/macrolobium_latifolium/22_sementes_escuras_fundo_branco_a.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/22_sementes_escuras_fundo_branco_a.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (fundo claro/branco A4 · variação de contorno B)',
+        caption:
+          'Sementes castanho-escuras com rugosidade radial em fundo claro/branco (A4 · foto B) — Macrolobium latifolium (Registro p. 4)',
+        url: '/assets/reference/macrolobium_latifolium/23_sementes_escuras_fundo_branco_b.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/23_sementes_escuras_fundo_branco_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (fundo claro/branco A4 · variação de contorno C)',
+        caption:
+          'Sementes castanho-escuras em fundo claro/branco (A4 · foto C) — Macrolobium latifolium (Registro p. 4)',
+        url: '/assets/reference/macrolobium_latifolium/24_sementes_escuras_fundo_branco_c.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/24_sementes_escuras_fundo_branco_c.jpg',
+        sendToVision: false,
+      },
+    ],
+  },
+  {
+    id: 'dalbergia-nigra',
+    pdfFile: 'Dalbergia_nigra.pdf',
+    scientificName: 'Dalbergia nigra',
+    popularName: 'Jacarandá-da-Bahia',
+    family: 'Fabaceae',
+    genus: 'Dalbergia',
+    plantType: 'Árvore (Fabaceae)',
+    origin:
+      'Nativa e endêmica do Brasil, com ocorrência na Mata Atlântica (incluindo o Sul da Bahia / Hileia Baiana) (Programa Arboretum / Flora e Funga do Brasil — Reflora / JBRJ).',
+    environment:
+      'Mata Atlântica — Floresta Ombrófila Densa e Floresta Estacional Semidecidual (Programa Arboretum / Reflora).',
+    reproduction: 'Por sementes',
+    height:
+      '15 a 25 metros (podendo variar conforme o ambiente e estágio sucessional na Mata Atlântica / Hileia Baiana).',
+    leaves:
+      'Compostas com folíolos oblongos a elípticos, dispostos ao longo da raque e ramos jovens, de consistência cartácea a coriácea e coloração verde-clara a verde-escura.',
+    flowers:
+      'Pequenas, de coloração branca a creme-esbranquiçada, agrupadas em inflorescências ramificadas ao longo dos ramos.',
+    flowering:
+      'Principalmente entre outubro e janeiro (com frutificação concentrada entre junho e setembro).',
+    fruits:
+      'Alongados, estreitos e achatados, de extremidades afiladas a arredondadas e coloração castanho-clara, acinzentada ou castanho-escura/avermelhada quando maduros/secos.',
+    seeds:
+      'Pequenas, achatadas, reniformes a oblongo-elípticas, de cor castanho-escura, marrom-avermelhada ou pardo-escura, com tegumento liso a levemente estriado/rugoso e sem pleurograma.',
+    bark: 'Tronco acinzentado a pardo-escuro fissurado (Mata Atlântica / Hileia Baiana — Flora e Funga do Brasil / Reflora).',
+    seedTable: {
+      origin:
+        'Nativa e endêmica do Brasil (Reflora / Flora e Funga do Brasil — JBRJ / Programa Arboretum).',
+      environment:
+        'Mata Atlântica (Floresta Ombrófila Densa e Floresta Estacional Semidecidual).',
+      shapeContour:
+        'Reniforme a oblongo-elíptico ou ovalado-achatado, com contorno liso a levemente ondulado/reentrante na região do hilo, extremidades arredondadas e curvatura discreta a moderada conforme a semente.',
+      proportion:
+        'Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada.',
+      thicknessAngle:
+        'Achatada e comprimida lateralmente, com espessura reduzida e perfil fino quando observada de lado ou em grupo.',
+      color:
+        'Castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida, com variações de tonalidade entre unidades e conforme iluminação e fundo (malha azul, fundo escuro ou fundo branco/claro).',
+      glossTexture:
+        'Tegumento liso a levemente estriado, rugoso ou fosco/acetinado, fino a moderadamente rígido, sem pleurograma evidente.',
+      associatedStructures:
+        'Frutos/vagens alongados, estreitos e achatados (samaróides/legumes indeiscentes), de coloração castanho-clara, acinzentada ou castanho-escura/avermelhada; ramos com folhas compostas de numerosos folíolos oblongos a elípticos e flores pequenas brancas/creme.',
+    },
+    seedMorphologyGuide: `- Referências fotográficas oficiais (Dalbergia_nigra.pdf / todas-as-imagens-v3.pdf e pranchas em fundo branco/claro): sementes pequenas, achatadas e reniformes/curvas em vista superior sobre fundo branco/claro (evidenciando contorno reniforme, reentrância hilar, coloração castanho-escura a marrom-avermelhada e superfície lisa a levemente estriada/acetinada sem pleurograma), além de grades milimetradas sobre papel quadriculado azul (grades 5×5, 6×5, 5×6 e 4×4), lotes densos sobre fundo preto, frutos/vagens alongados achatados, ramos com flores pequenas brancas/creme e ramos frutíferos com folhas compostas de numerosos folíolos oblongos a elípticos.
+- Formato e contorno: Reniforme a oblongo-elíptico ou ovalado-achatado, com contorno liso a levemente ondulado/reentrante na região do hilo, extremidades arredondadas e curvatura discreta a moderada conforme a semente.
+- Escala e proporção: Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada azul e sobre fundo branco/claro.
+- Perfil/espessura: Achatada e comprimida lateralmente, com espessura reduzida e perfil fino quando observada de lado ou em grupo.
+- Coloração e superfície: Castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida, com variações de tonalidade entre unidades e conforme iluminação e fundo (malha azul, fundo escuro ou fundo branco/claro); tegumento liso a levemente estriado, rugoso ou fosco/acetinado, fino a moderadamente rígido, sem pleurograma evidente.`,
+    otherPartsDifferentiation: `- Frutos / Vagens (samaróides): Alongados, estreitos e achatados (legumes indeiscentes/samaróides), de extremidades afiladas a arredondadas e coloração castanho-clara, acinzentada ou castanho-escura/avermelhada quando maduros/secos (ou amarelados/esverdeados quando imaturos no ramo).
+- Ramos e Folhas: Compostas com numerosos folíolos oblongos a elípticos, dispostos ao longo da raque e ramos jovens, de consistência cartácea a coriácea e coloração verde-clara a verde-escura.
+- Flores: Pequenas, de coloração branca a creme-esbranquiçada, agrupadas em inflorescências ramificadas ao longo dos ramos com folhas jovens.`,
+    differentialDiagnosis:
+      'Diferencia-se claramente de Macrolobium latifolium (muito maior ~2,0–3,5 cm, orbicular/ovalada e com tegumento coriáceo profundamente sulcado/enrugado), de Paubrasilia echinata (lenticular/suborbicular mais larga com pequeno bico de inserção e vagens com acúleos), de Enterolobium contortisiliquum e E. glaziovii (túrgidas/abauladas, lisas/lustrosas e com pleurograma ovalado nítido), de Schizolobium parahyba (semente grande/encorpada associada a endocarpo alado em gota) e de Melanoxylon brauna (mais encorpada/alongada, acetinada/lustrosa com invólucro papiráceo alado, enquanto Dalbergia nigra possui sementes menores, mais finas/achatadas e reniformes/curvas junto a frutos samaróides planos alongados, folhas compostas de folíolos oblongos/elípticos e flores pequenas brancas/creme).',
+    authorizedSources: [
+      'Dalbergia_nigra.pdf (Registro fotográfico oficial de flores, ramos/folhas, frutos/vagens e sementes — Base prioritária local)',
+      'Pranchas Zenitais de Sementes em Fundo Branco/Claro — Dalbergia nigra (Jacarandá-da-Bahia · Base prioritária local)',
+      'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
+      'speciesLink / ++speciesLink network (https://specieslink.net/search/)',
+      'Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do)',
+    ],
+    plates: [
+      {
+        part: 'Semente (grade 5×5 sobre papel quadriculado azul)',
+        caption:
+          'Sementes pequenas, achatadas e reniformes em grade 5×5 sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_01_sementes_grade_5x5_azul_a.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · arranjo 1)',
+        caption:
+          'Sementes pequenas, achatadas e reniformes/curvas de cor castanho-escura a marrom-avermelhada sobre fundo branco/claro (arranjo 1) — Dalbergia nigra',
+        url: '/assets/aistudio/image_fec38bcd.png',
+        filePath: 'public/assets/aistudio/image_fec38bcd.png',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_fundo_branco_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · arranjo 2)',
+        caption:
+          'Sementes pequenas, achatadas e reniformes/curvas com superfície lisa a levemente estriada/acetinada e sem pleurograma sobre fundo branco/claro (arranjo 2) — Dalbergia nigra',
+        url: '/assets/aistudio/image_d4df735f.png',
+        filePath: 'public/assets/aistudio/image_d4df735f.png',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_fundo_branco_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · arranjo 3)',
+        caption:
+          'Sementes achatadas reniformes castanho-escuras a marrom-avermelhadas evidenciando reentrância hilar sobre fundo branco/claro (arranjo 3) — Dalbergia nigra',
+        url: '/assets/aistudio/image_3cc4f2cb.png',
+        filePath: 'public/assets/aistudio/image_3cc4f2cb.png',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_fundo_branco_03.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · arranjo 4)',
+        caption:
+          'Grupo de sementes pequenas, achatadas e reniformes/curvas de tegumento liso a acetinado sobre fundo branco/claro (arranjo 4) — Dalbergia nigra',
+        url: '/assets/aistudio/image_bfa6343d.png',
+        filePath: 'public/assets/aistudio/image_bfa6343d.png',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_fundo_branco_04.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · arranjo 5)',
+        caption:
+          'Conjunto agrupado de sementes pequenas, achatadas e reniformes/curvas castanho-escuras a marrom-avermelhadas sobre fundo branco/claro (arranjo 5) — Dalbergia nigra',
+        url: '/assets/aistudio/image_bec647b5.png',
+        filePath: 'public/assets/aistudio/image_bec647b5.png',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_fundo_branco_05.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (lote em pilha sobre fundo preto)',
+        caption:
+          'Lote denso de sementes pequenas, achatadas e reniformes sobre fundo preto — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_02_sementes_lote_fundo_preto_a.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (grade 6×5 sobre papel quadriculado azul)',
+        caption:
+          'Sementes em grade 6×5 sobre malha quadriculada azul evidenciando escala compacta e contorno reniforme — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/03_sementes_grade_6x5_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/03_sementes_grade_6x5_azul.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_03_sementes_grade_6x5_azul.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Frutos/vagens achatados e sementes (papel quadriculado azul)',
+        caption:
+          'Frutos/vagens alongados achatados (samaróides) ao lado de sementes pequenas reniformes em malha azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_04_frutos_e_sementes_grade_azul.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Frutos/vagens e lote de sementes (fundo preto)',
+        caption:
+          'Conjunto de frutos/vagens alongados achatados e sementes reniformes sobre fundo preto — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/05_frutos_e_sementes_fundo_preto.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/05_frutos_e_sementes_fundo_preto.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_05_frutos_e_sementes_fundo_preto.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Frutos/vagens samaróides (grade 18 unidades · malha azul)',
+        caption:
+          'Frutos/vagens alongados, estreitos e achatados em grade sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/06_frutos_vagens_grade_18un_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/06_frutos_vagens_grade_18un_azul.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_06_frutos_vagens_grade_18un_azul.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Flores brancas/creme e ramo com folhas compostas',
+        caption:
+          'Inflorescências com flores pequenas brancas/creme em ramo jovem com folhas compostas — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/07_flores_brancas_ramo_folhas.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/07_flores_brancas_ramo_folhas.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_07_flores_brancas_ramo_folhas.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Ramo foliar com folíolos oblongos/elípticos e frutos maduros',
+        caption:
+          'Ramo com folhas compostas de folíolos oblongos a elípticos e frutos alongados achatados em fundo escuro — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/08_ramo_foliar_frutos_maduros_fundo_preto.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/08_ramo_foliar_frutos_maduros_fundo_preto.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_08_ramo_foliar_frutos_maduros_fundo_preto.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (grade vertical 5×6 · malha azul)',
+        caption:
+          'Sementes em grade vertical 5×6 sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/09_sementes_grade_5x6_vertical_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/09_sementes_grade_5x6_vertical_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade 5×5 · lote B · malha azul)',
+        caption:
+          'Sementes achatadas reniformes em grade 5×5 sobre malha quadriculada azul (lote B) — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/10_sementes_grade_5x5_azul_b.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/10_sementes_grade_5x5_azul_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade vertical 4×4 · variação pardo-acinzentada/escura)',
+        caption:
+          'Sementes em grade vertical 4×4 evidenciando variação de tonalidade castanho-escura a pardo-acinzentada — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/11_sementes_grade_4x4_vertical_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/11_sementes_grade_4x4_vertical_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade horizontal 4×4 · malha azul)',
+        caption:
+          'Sementes em grade horizontal 4×4 sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/12_sementes_grade_4x4_horizontal_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/12_sementes_grade_4x4_horizontal_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade 5×5 · lote C · malha azul)',
+        caption:
+          'Sementes achatadas e reniformes em grade 5×5 sobre malha quadriculada azul (lote C) — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/13_sementes_grade_5x5_azul_c.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/13_sementes_grade_5x5_azul_c.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (lote em fundo preto · vista B)',
+        caption:
+          'Close-up de lote de sementes achatadas e reniformes sobre fundo preto (vista B) — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/14_sementes_lote_fundo_preto_b.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/14_sementes_lote_fundo_preto_b.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (grade vertical 5×5 · malha azul)',
+        caption:
+          'Sementes em grade vertical 5×5 sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/15_sementes_grade_5x5_vertical_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/15_sementes_grade_5x5_vertical_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Ramo florido com folhas compostas (fundo preto)',
+        caption:
+          'Ramo com inflorescências de flores pequenas brancas/creme e folhas compostas sobre fundo preto — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/16_ramo_florido_fundo_preto.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/16_ramo_florido_fundo_preto.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Ramo florido com folhas compostas (fundo azul)',
+        caption:
+          'Ramo com flores pequenas esbranquiçadas/creme e folíolos oblongos/elípticos sobre fundo azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/17_ramo_florido_fundo_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/17_ramo_florido_fundo_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Ramo foliar com frutos jovens (fundo preto)',
+        caption:
+          'Ramo com folhas compostas de numerosos folíolos oblongos/elípticos e frutos achatados imaturos em fundo preto — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/18_ramo_foliar_foliolos_frutos_imaturos_preto.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/18_ramo_foliar_foliolos_frutos_imaturos_preto.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Ramo frutífero com folhas compostas (malha azul)',
+        caption:
+          'Ramo com folhas compostas e frutos/vagens alongados achatados sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/19_ramo_foliar_frutos_grade_azul.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/19_ramo_foliar_frutos_grade_azul.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (lote em fundo preto · vista C)',
+        caption:
+          'Lote de sementes castanho-escuras e achatadas sobre fundo preto (vista C) — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/20_sementes_lote_fundo_preto_c.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/20_sementes_lote_fundo_preto_c.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (lote em fundo preto · variação marrom-avermelhada)',
+        caption:
+          'Lote de sementes marrom-avermelhadas, achatadas e reniformes sobre fundo preto (vista D) — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/21_sementes_lote_fundo_preto_d.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/21_sementes_lote_fundo_preto_d.jpg',
+        sendToVision: false,
+      },
+    ],
+  },
 ];
+
 
 
 

@@ -354,7 +354,7 @@ export function buildLocalObservedSeedTable(
     origin: NOT_IN_MAIN,
     environment: NOT_IN_MAIN,
     shapeContour:
-      'Sem correspondência inequívoca com as 5 pranchas do banco principal; comparar contorno nos portais autorizados de FABACEAE.',
+      'Sem correspondência inequívoca com as 7 espécies do banco principal; comparar contorno nos portais autorizados de FABACEAE.',
     proportion: visual.proportionDescription,
     thicknessAngle: visual.thicknessHint,
     color: visual.colorDescription,
@@ -413,7 +413,7 @@ export async function buildFabaceaeFallbackInfo(
     triggered: true,
     candidateSpecies: candidateClean || undefined,
     analyzedStructures: structures,
-    procedureSummary: `A semente, folha ou flor enviada não correspondeu diretamente às 5 espécies do Banco de Dados principal${candidateHint}. Use o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo o Programa Arboretum / Jabot (com código de verificação e Família = FABACEAE), Reflora / Flora e Funga do Brasil e speciesLink / ++speciesLink network comparando "${structures}".`,
+    procedureSummary: `A semente, folha ou flor enviada não correspondeu diretamente às 7 espécies do Banco de Dados principal${candidateHint}. Use o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo o Programa Arboretum / Jabot (com código de verificação e Família = FABACEAE), Reflora / Flora e Funga do Brasil e speciesLink / ++speciesLink network comparando "${structures}".`,
     captchaNotice:
       'O Programa Arboretum / Jabot (arbo.jbrj.gov.br) exige filtro Família = FABACEAE e preenchimento exato de "Digite o código (*)" antes de consultar. Você pode preencher o código oficial diretamente abaixo (ou abrir o portal no navegador) — nenhum resultado é inventado ou simulado.',
     liveRecords,

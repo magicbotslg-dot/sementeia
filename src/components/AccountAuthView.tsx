@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Crown,
   KeyRound,
@@ -238,6 +239,17 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
               <Crown className="w-3.5 h-3.5 shrink-0" />
               <span>Dono</span>
             </button>
+          </div>
+
+          {/* Static Credentials Reminder Notice */}
+          <div
+            role="note"
+            className="mt-4 rounded-xl bg-[#2B2012] border border-[#D99B26]/80 px-3.5 py-3 flex items-start gap-2.5 text-[11.5px] text-[#F6E3BC] leading-relaxed"
+          >
+            <AlertTriangle className="w-4 h-4 text-[#F6D086] shrink-0 mt-0.5" />
+            <p>
+              Atenção: Anote ou memorize bem o seu e-mail ou nome de usuário e a sua senha. Como não há recuperação automática, você precisará deles para entrar novamente e evitar perder o acesso à sua conta.
+            </p>
           </div>
 
           {errorMsg && (
