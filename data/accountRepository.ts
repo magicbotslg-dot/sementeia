@@ -257,7 +257,9 @@ function saveIndex(rootDir: string, state: AccountsIndexState): void {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  fs.writeFileSync(filePath, JSON.stringify(state, null, 2), 'utf-8');
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, filePath);
 }
 
 function hashPassword(password: string): string {
@@ -478,9 +480,9 @@ export function registerStandardAccount(
   input: { username: string; displayName: string; password: string }
 ): { account: PublicAccountInfo; token: string } {
   const normalizedUsername = normalizeUsername(input.username || '');
-  if (!/^[a-z0-9._@-]{3,40}$/.test(normalizedUsername)) {
+  if (!/^[a-z0-9._@+-]{3,80}$/.test(normalizedUsername)) {
     throw new Error(
-      'O nome de usuário deve ter entre 3 e 40 caracteres (letras, números, ponto, traço ou @).'
+      'O e-mail ou nome de usuário deve ter entre 3 e 80 caracteres (letras, números, ponto, traço ou @).'
     );
   }
   if (isReservedUsername(normalizedUsername)) {
@@ -589,33 +591,6 @@ export function authenticateAccount(
     createdAt: user.createdAt,
   };
   return { account, token: createSessionToken(account) };
-}
-
-export function listRegisteredAccountsMetadata(rootDir: string): PublicAccountInfo[] {
-  const index = loadIndex(rootDir);
-  const accounts: PublicAccountInfo[] = [];
-
-  if (index.ownerPasswordHash || isOwnerEnvPasswordConfigured()) {
-    accounts.push({
-      accountId: 'owner_primary',
-      username: getConfiguredOwnerEmail(),
-      displayName: index.ownerDisplayName,
-      role: 'owner',
-      createdAt: index.ownerCreatedAt,
-    });
-  }
-
-  for (const user of index.users) {
-    accounts.push({
-      accountId: user.accountId,
-      username: user.username,
-      displayName: user.displayName,
-      role: 'user',
-      createdAt: user.createdAt,
-    });
-  }
-
-  return accounts;
 }
 
 // === ISOLATED ACCOUNT WORKSPACE ("CAIXA INDIVIDUAL") ===

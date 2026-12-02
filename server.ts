@@ -45,7 +45,6 @@ import {
   getConfiguredOwnerEmail,
   isOwnerConfigured,
   isOwnerEnvPasswordConfigured,
-  listRegisteredAccountsMetadata,
   registerStandardAccount,
   revokeSessionToken,
   savePersonalGalleryEntry,
@@ -499,6 +498,7 @@ function requireOwner(
 }
 
 app.get('/api/auth/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const token = extractBearerToken(req);
   const account = verifySessionToken(__dirname, token);
   res.json({
@@ -573,15 +573,10 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/admin/users', requireOwner, (_req, res) => {
-  res.json({
-    accounts: listRegisteredAccountsMetadata(__dirname),
-  });
-});
-
 // === CAIXA INDIVIDUAL DO USUÁRIO (100% ISOLADA POR ACCOUNT ID) ===
 
 app.get('/api/account/workspace', requireAuth, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const account = (req as AuthenticatedRequest).authAccount!;
   const workspace = getAccountWorkspace(__dirname, account.accountId);
   res.json({

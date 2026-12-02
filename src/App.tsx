@@ -11,7 +11,6 @@ import { InfoDetailView } from './components/InfoDetailView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ScanView } from './components/ScanView';
 import { SpeciesDetailView } from './components/SpeciesDetailView';
-import { UsersView } from './components/UsersView';
 import {
   ARBORETUM_CATALOG,
   DEFAULT_ARBORETUM_WHATSAPP,
@@ -28,17 +27,13 @@ import type {
   GalleryEntry,
   InfoTopic,
   PersonalSpeciesItem,
-  RegisteredAccountMetadata,
   SpeciesRecord,
 } from './types/species';
 import {
   loadAppNavigation,
   loadFixedDeviceSession,
-  loadRegisteredAccounts,
-  mergeRegisteredAccounts,
   saveAppNavigation,
   saveFixedDeviceSession,
-  upsertRegisteredAccount,
 } from './utils/sessionPersistence';
 
 interface ActiveSpeciesSelection {
@@ -115,28 +110,13 @@ export default function App() {
   const [authAccount, setAuthAccount] = useState<AuthAccountInfo | null>(
     () => initialSession?.account ?? null
   );
-  const [registeredAccounts, setRegisteredAccounts] = useState<RegisteredAccountMetadata[]>(() =>
-    initialSession
-      ? upsertRegisteredAccount(
-          initialSession.account,
-          new Date(initialSession.savedAt).toISOString()
-        )
-      : loadRegisteredAccounts()
-  );
-  const [isSyncingUsers, setIsSyncingUsers] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState('magicbotslg@gmail.com');
   const [ownerConfigured, setOwnerConfigured] = useState(false);
   const [ownerManagedByEnv, setOwnerManagedByEnv] = useState(false);
 
-  // Navigation & UI state (hydrated per account; non-owners can never restore 'users' tab)
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    const savedTab = initialNav?.activeTab ?? 'home';
-    if (savedTab === 'users' && initialSession?.account.role !== 'owner') {
-      return 'home';
-    }
-    return savedTab;
-  });
+  // Navigation & UI state (hydrated per account so returning from another mobile app resumes exact screen)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => initialNav?.activeTab ?? 'home');
   const [selectedTopic, setSelectedTopic] = useState<InfoTopic | null>(() =>
     initialNav?.selectedTopicId
       ? INFO_TOPICS.find((t) => t.id === initialNav.selectedTopicId) ?? null
@@ -150,8 +130,6 @@ export default function App() {
   const isFirstNavEffectRef = useRef(true);
 
   const authAccountId = authAccount?.accountId ?? null;
-  const authAccountRole = authAccount?.role ?? null;
-  const isOwner = authAccountRole === 'owner';
 
   // Official database (read-only for common users, owner-editable)
   const [databaseItems, setDatabaseItems] = useState<DatabaseSpeciesItem[]>([]);
@@ -175,17 +153,15 @@ export default function App() {
           : typeof window !== 'undefined'
             ? window.scrollY
             : 0;
-      const safeTab: ActiveTab =
-        activeTab === 'users' && authAccountRole !== 'owner' ? 'home' : activeTab;
       saveAppNavigation(authAccountId, {
-        activeTab: safeTab,
+        activeTab,
         selectedTopicId: selectedTopic?.id ?? null,
         selectedSpecies,
         showDbModal,
         scrollY,
       });
     },
-    [authAccountId, authAccountRole, activeTab, selectedTopic, selectedSpecies, showDbModal]
+    [authAccountId, activeTab, selectedTopic, selectedSpecies, showDbModal]
   );
 
   useEffect(() => {
@@ -241,7 +217,6 @@ export default function App() {
           return confirmed;
         });
         saveFixedDeviceSession(confirmed, authToken);
-        setRegisteredAccounts(upsertRegisteredAccount(confirmed));
       }
     } catch {
       // Never log out or switch accounts if temporarily offline or switching mobile apps
@@ -296,28 +271,6 @@ export default function App() {
     [authToken]
   );
 
-  const refreshRegisteredUsers = useCallback(async () => {
-    if (!authToken || authAccountRole !== 'owner') return;
-    setIsSyncingUsers(true);
-    try {
-      const res = await fetch('/api/admin/users', {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as { accounts?: AuthAccountInfo[] };
-      if (Array.isArray(data.accounts) && data.accounts.length > 0) {
-        setRegisteredAccounts(mergeRegisteredAccounts(data.accounts));
-      }
-    } catch {
-      // Preserve existing localStorage accounts list on network failure
-    } finally {
-      setIsSyncingUsers(false);
-    }
-  }, [authToken, authAccountRole]);
-
   useEffect(() => {
     if (authAccountId && authToken) {
       void refreshOfficialDatabase();
@@ -325,25 +278,14 @@ export default function App() {
     }
   }, [authAccountId, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
 
-  useEffect(() => {
-    if (isOwner && authToken) {
-      void refreshRegisteredUsers();
-    }
-  }, [isOwner, authToken, refreshRegisteredUsers]);
-
   // Only switches the fixed device account when the user explicitly completes login/register via "Trocar de conta"
   const handleAuthenticated = useCallback(
     (account: AuthAccountInfo, token: string) => {
       const previousToken = authToken;
       const previousAccountId = authAccountId;
 
-      // Persist active fixed session and lightweight account metadata permanently in localStorage
-      const enrichedAccount: AuthAccountInfo = {
-        ...account,
-        createdAt: account.createdAt || new Date().toISOString(),
-      };
-      saveFixedDeviceSession(enrichedAccount, token);
-      setRegisteredAccounts(upsertRegisteredAccount(enrichedAccount));
+      // Persist active fixed session permanently in localStorage
+      saveFixedDeviceSession(account, token);
 
       // Revoke previous session token in background when explicitly changing to another session
       if (previousToken && previousToken !== token) {
@@ -357,13 +299,9 @@ export default function App() {
 
       // Restore the newly signed-in account's own saved navigation state (isolated per accountId)
       const savedNav =
-        previousAccountId !== enrichedAccount.accountId
-          ? loadAppNavigation(enrichedAccount.accountId)
+        previousAccountId !== account.accountId
+          ? loadAppNavigation(account.accountId)
           : null;
-      const nextTab =
-        savedNav?.activeTab === 'users' && enrichedAccount.role !== 'owner'
-          ? 'home'
-          : (savedNav?.activeTab ?? 'home');
 
       setSelectedSpecies(savedNav?.selectedSpecies ?? null);
       setSelectedTopic(
@@ -371,14 +309,14 @@ export default function App() {
           ? INFO_TOPICS.find((t) => t.id === savedNav.selectedTopicId) ?? null
           : null
       );
-      setActiveTab(nextTab);
+      setActiveTab(savedNav?.activeTab ?? 'home');
       setShowDbModal(Boolean(savedNav?.showDbModal));
       setPersonalSpecies([]);
       setGallery([]);
       setDatabaseSources(DEFAULT_DATABASE_SOURCES);
       setArboretumWhatsApp(DEFAULT_ARBORETUM_WHATSAPP);
       setAuthToken(token);
-      setAuthAccount(enrichedAccount);
+      setAuthAccount(account);
       setIsSwitchingAccount(false);
     },
     [authToken, authAccountId]
@@ -429,15 +367,11 @@ export default function App() {
     }
   }, [activeTab, selectedTopic, selectedSpecies, initialNav]);
 
-  const handleSelectTab = useCallback(
-    (tab: ActiveTab) => {
-      if (tab === 'users' && authAccountRole !== 'owner') return;
-      setSelectedTopic(null);
-      setSelectedSpecies(null);
-      setActiveTab(tab);
-    },
-    [authAccountRole]
-  );
+  const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setSelectedTopic(null);
+    setSelectedSpecies(null);
+    setActiveTab(tab);
+  }, []);
 
   // Visualização informativa a partir do Início — NÃO registra na Minha Galeria
   const handleSelectSpeciesFromHome = (species: SpeciesRecord) => {
@@ -761,13 +695,6 @@ export default function App() {
                 onOpenExternalConfig={() => setShowDbModal(true)}
                 onDatabaseMutated={() => void refreshOfficialDatabase()}
               />
-            ) : isOwner && activeTab === 'users' ? (
-              <UsersView
-                accounts={registeredAccounts}
-                currentAccountId={authAccount.accountId}
-                isSyncing={isSyncingUsers}
-                onRefresh={() => void refreshRegisteredUsers()}
-              />
             ) : (
               <GalleryView
                 accountDisplayName={authAccount.displayName}
@@ -782,7 +709,6 @@ export default function App() {
           <BottomNav
             activeTab={activeTab}
             galleryCount={gallery.length}
-            isOwner={isOwner}
             onSelectTab={handleSelectTab}
           />
 

@@ -359,7 +359,7 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
                   htmlFor="reg-username"
                   className="block text-xs font-semibold text-[#EFE6D9] mb-1"
                 >
-                  Nome de usuário (para login)
+                  E-mail ou nome de usuário (para login)
                 </label>
                 <input
                   id="reg-username"
@@ -368,7 +368,7 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
                   autoComplete="username"
                   value={regUsername}
                   onChange={(e) => setRegUsername(e.target.value)}
-                  placeholder="Ex.: pedro"
+                  placeholder="Ex.: pedro ou pedro@email.com"
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#121713] border border-[#5E4533] text-sm text-[#F7F6F2] placeholder:text-[#E2D8CA]/45 focus:border-[#5BC13B] focus:outline-none"
                 />
               </div>
