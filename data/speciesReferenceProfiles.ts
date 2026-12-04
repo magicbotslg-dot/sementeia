@@ -125,8 +125,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (grade azul · sementes inteiras e cotilédones)',
         caption:
           'Sementes inteiras e cotilédones amarelados em papel quadriculado azul — Paubrasilia echinata (capa oficial)',
-        url: '/assets/aistudio/image_15ace46b.png',
-        filePath: 'public/assets/aistudio/image_15ace46b.png',
+        url: '/assets/reference/paubrasilia_echinata/semente_grade.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/semente_grade.jpg',
         visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_semente_grade.jpg',
         sendToVision: true,
       },
@@ -769,8 +769,9 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (papel quadriculado azul · Amostra L.4341)',
         caption:
           'Sementes em papel quadriculado azul milimetrado (variação âmbar/caramelo) — Enterolobium glaziovii (capa oficial · Amostra L.4341)',
-        url: '/assets/aistudio/image_d109ce51.png',
-        filePath: 'public/assets/aistudio/image_d109ce51.png',
+        url: '/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
+        filePath:
+          'public/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
         visionFilePath:
           'public/assets/reference/enterolobium_glaziovii/vision_catalogo_L4341_sementes_quad.jpg',
         sendToVision: true,
@@ -1032,6 +1033,17 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     ],
     plates: [
       {
+        part: 'Semente (vista frontal e lateral/perfil · malha azul)',
+        caption:
+          'Sementes em malha quadriculada azul (vistas frontal e de perfil evidenciando rugas radiais e espessura laminar) — Macrolobium latifolium (Registro p. 1)',
+        url: '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
+        filePath:
+          'public/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
+        visionFilePath:
+          'public/assets/reference/macrolobium_latifolium/vision_01_sementes_grade_perfil.jpg',
+        sendToVision: true,
+      },
+      {
         part: 'Semente (vista superior · fundo branco/claro · foto 2)',
         caption:
           'Três sementes escuras fortemente rugosas/enrugadas sobre fundo branco — Macrolobium latifolium (Macrolobrum talifolium — Óleo de comerenbá.pdf · foto 2)',
@@ -1059,22 +1071,11 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         sendToVision: false,
       },
       {
-        part: 'Semente (vista frontal e lateral/perfil · malha azul)',
-        caption:
-          'Sementes em malha quadriculada azul (vistas frontal e de perfil evidenciando rugas radiais e espessura laminar) — Macrolobium latifolium (Registro p. 1)',
-        url: '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
-        filePath:
-          'public/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
-        visionFilePath:
-          'public/assets/reference/macrolobium_latifolium/vision_01_sementes_grade_perfil.jpg',
-        sendToVision: true,
-      },
-      {
         part: 'Semente (referência zenital · fundo branco liso · exemplar 1)',
         caption:
           'Três sementes em plano zenital sobre fundo branco liso (contornos orbicular, ovalado e sub-reniforme/oblongo, tegumento fortemente sulcado com bordas ligeiramente espessadas e lisas) — Macrolobium latifolium',
-        url: '/assets/aistudio/image_e161390f.png',
-        filePath: 'public/assets/aistudio/image_e161390f.png',
+        url: '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_01.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/zenital_fundo_branco_01.jpg',
         visionFilePath:
           'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_01.jpg',
         sendToVision: true,
@@ -1083,8 +1084,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (referência zenital · fundo branco liso · detalhe de relevo e cor)',
         caption:
           'Três sementes em vista superior sobre fundo branco evidenciando coloração marrom-escura a castanho-avermelhada opaca, rugosidade irregular profunda e bordas lisas — Macrolobium latifolium',
-        url: '/assets/aistudio/image_97938e28.png',
-        filePath: 'public/assets/aistudio/image_97938e28.png',
+        url: '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_02.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/zenital_fundo_branco_02.jpg',
         visionFilePath:
           'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_02.jpg',
         sendToVision: true,
@@ -1093,8 +1094,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (referência zenital · fundo branco liso · variação de contorno)',
         caption:
           'Três sementes isoladas em vista superior sobre fundo branco (variação orbicular, ovalada e sub-reniforme/oblonga do mesmo lote) — Macrolobium latifolium',
-        url: '/assets/aistudio/image_4809216a.png',
-        filePath: 'public/assets/aistudio/image_4809216a.png',
+        url: '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_03.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/zenital_fundo_branco_03.jpg',
         visionFilePath:
           'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_03.jpg',
         sendToVision: true,
@@ -1103,8 +1104,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (referência zenital · fundo branco liso · close-up de sulcos)',
         caption:
           'Close-up zenital de três sementes sobre fundo branco destacando textura coriácea a sublenhosa fortemente enrugada/sulcada e bordas ligeiramente espessadas e lisas — Macrolobium latifolium',
-        url: '/assets/aistudio/image_f951984a.png',
-        filePath: 'public/assets/aistudio/image_f951984a.png',
+        url: '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_04.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/zenital_fundo_branco_04.jpg',
         visionFilePath:
           'public/assets/reference/macrolobium_latifolium/vision_zenital_fundo_branco_04.jpg',
         sendToVision: true,
@@ -1396,6 +1397,17 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     ],
     plates: [
       {
+        part: 'Semente (grade 5×5 sobre papel quadriculado azul)',
+        caption:
+          'Sementes pequenas, achatadas e reniformes em grade 5×5 sobre malha quadriculada azul — Dalbergia nigra',
+        url: '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
+        filePath:
+          'public/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
+        visionFilePath:
+          'public/assets/reference/dalbergia_nigra/vision_01_sementes_grade_5x5_azul_a.jpg',
+        sendToVision: true,
+      },
+      {
         part: 'Semente (vista superior · folha branca/A4 · foto 1)',
         caption:
           'Sementes escuras reniformes/curvadas com reentrância hilar nítida sobre folha branca — Dalbergia nigra (Dalbergia nigra — jacarandá da bahia.pdf · foto 1)',
@@ -1432,22 +1444,11 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         sendToVision: false,
       },
       {
-        part: 'Semente (grade 5×5 sobre papel quadriculado azul)',
-        caption:
-          'Sementes pequenas, achatadas e reniformes em grade 5×5 sobre malha quadriculada azul — Dalbergia nigra',
-        url: '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
-        filePath:
-          'public/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
-        visionFilePath:
-          'public/assets/reference/dalbergia_nigra/vision_01_sementes_grade_5x5_azul_a.jpg',
-        sendToVision: true,
-      },
-      {
         part: 'Semente (vista superior · fundo branco/claro · arranjo 1)',
         caption:
           'Sementes pequenas, achatadas e reniformes/curvas de cor castanho-escura a marrom-avermelhada sobre fundo branco/claro (arranjo 1) — Dalbergia nigra',
-        url: '/assets/aistudio/image_fec38bcd.png',
-        filePath: 'public/assets/aistudio/image_fec38bcd.png',
+        url: '/assets/reference/dalbergia_nigra/fundo_branco_01.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/fundo_branco_01.jpg',
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_fundo_branco_01.jpg',
         sendToVision: true,
@@ -1456,8 +1457,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (vista superior · fundo branco/claro · arranjo 2)',
         caption:
           'Sementes pequenas, achatadas e reniformes/curvas com superfície lisa a levemente estriada/acetinada e sem pleurograma sobre fundo branco/claro (arranjo 2) — Dalbergia nigra',
-        url: '/assets/aistudio/image_d4df735f.png',
-        filePath: 'public/assets/aistudio/image_d4df735f.png',
+        url: '/assets/reference/dalbergia_nigra/fundo_branco_02.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/fundo_branco_02.jpg',
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_fundo_branco_02.jpg',
         sendToVision: true,
@@ -1466,8 +1467,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (vista superior · fundo branco/claro · arranjo 3)',
         caption:
           'Sementes achatadas reniformes castanho-escuras a marrom-avermelhadas evidenciando reentrância hilar sobre fundo branco/claro (arranjo 3) — Dalbergia nigra',
-        url: '/assets/aistudio/image_3cc4f2cb.png',
-        filePath: 'public/assets/aistudio/image_3cc4f2cb.png',
+        url: '/assets/reference/dalbergia_nigra/fundo_branco_03.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/fundo_branco_03.jpg',
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_fundo_branco_03.jpg',
         sendToVision: true,
@@ -1476,8 +1477,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (vista superior · fundo branco/claro · arranjo 4)',
         caption:
           'Grupo de sementes pequenas, achatadas e reniformes/curvas de tegumento liso a acetinado sobre fundo branco/claro (arranjo 4) — Dalbergia nigra',
-        url: '/assets/aistudio/image_bfa6343d.png',
-        filePath: 'public/assets/aistudio/image_bfa6343d.png',
+        url: '/assets/reference/dalbergia_nigra/fundo_branco_04.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/fundo_branco_04.jpg',
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_fundo_branco_04.jpg',
         sendToVision: true,
@@ -1486,8 +1487,8 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         part: 'Semente (vista superior · fundo branco/claro · arranjo 5)',
         caption:
           'Conjunto agrupado de sementes pequenas, achatadas e reniformes/curvas castanho-escuras a marrom-avermelhadas sobre fundo branco/claro (arranjo 5) — Dalbergia nigra',
-        url: '/assets/aistudio/image_bec647b5.png',
-        filePath: 'public/assets/aistudio/image_bec647b5.png',
+        url: '/assets/reference/dalbergia_nigra/fundo_branco_05.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/fundo_branco_05.jpg',
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_fundo_branco_05.jpg',
         sendToVision: true,

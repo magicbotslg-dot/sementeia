@@ -273,7 +273,7 @@ function buildDirectPlateObservations(
 // NOTE: All 100+ official plates remain 100% displayed in Banco de Dados and 100% indexed in visualPlateMatcher.
 const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
   'paubrasilia-echinata': new Set([
-    '/assets/aistudio/image_15ace46b.png',
+    '/assets/reference/paubrasilia_echinata/semente_grade.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_12.jpg',
@@ -284,7 +284,7 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/paubrasilia_echinata/semente_ressecada_02.jpg',
   ]),
   'enterolobium-glaziovii': new Set([
-    '/assets/aistudio/image_d109ce51.png',
+    '/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
     '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
     '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
     '/assets/reference/enterolobium_glaziovii/catalogo_02_L4760_sementes_papel_quad.jpg',
@@ -292,23 +292,23 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/enterolobium_glaziovii/semente_grade.jpg',
   ]),
   'macrolobium-latifolium': new Set([
+    '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
     '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
     '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
-    '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
-    '/assets/aistudio/image_97938e28.png',
-    '/assets/aistudio/image_f951984a.png',
+    '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_02.jpg',
+    '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_04.jpg',
     '/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
     '/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
     '/assets/reference/macrolobium_latifolium/21_sementes_escuras_fundo_branco_detalhe.jpg',
     '/assets/reference/macrolobium_latifolium/06_frutos_valvas_abertas_grade.jpg',
   ]),
   'dalbergia-nigra': new Set([
+    '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
     '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_01.jpg',
     '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_02.jpg',
-    '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
-    '/assets/aistudio/image_fec38bcd.png',
-    '/assets/aistudio/image_3cc4f2cb.png',
-    '/assets/aistudio/image_bec647b5.png',
+    '/assets/reference/dalbergia_nigra/fundo_branco_01.jpg',
+    '/assets/reference/dalbergia_nigra/fundo_branco_03.jpg',
+    '/assets/reference/dalbergia_nigra/fundo_branco_05.jpg',
     '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
     '/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
     '/assets/reference/dalbergia_nigra/07_flores_brancas_ramo_folhas.jpg',

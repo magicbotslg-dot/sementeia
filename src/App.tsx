@@ -17,6 +17,7 @@ import {
   DEFAULT_DATABASE_SOURCES,
 } from './data/arboretumCatalog';
 import { INFO_TOPICS } from './data/infoTopics';
+import { getSpeciesCoverCandidates } from './data/officialSpeciesCovers';
 import type {
   AccountWorkspaceData,
   ActiveTab,
@@ -60,7 +61,11 @@ function mapOfficialItemToSpeciesRecord(item: DatabaseSpeciesItem): SpeciesRecor
     fruits: item.fruits,
     seeds: item.seeds,
     seedTable: item.seedTable,
-    images: item.plates.map((p) => p.url),
+    images: getSpeciesCoverCandidates(
+      item.id,
+      item.scientificName,
+      item.plates.map((p) => p.url)
+    ),
     databaseSource: `${item.pdfFile} · Banco de Dados Oficial`,
     foundInArboretum: true,
     expandedToHerbaria: false,

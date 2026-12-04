@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_ARBORETUM_WHATSAPP } from '../data/arboretumCatalog';
+import { getOfficialSpeciesCover } from '../data/officialSpeciesCovers';
 import type { SpeciesRecord } from '../types/species';
 import {
   BotanicalImageFallback,
@@ -226,9 +227,22 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
                   src={activeImg.src}
                   alt={activeImg.caption}
                   referrerPolicy="no-referrer"
-                  onError={() =>
-                    setBrokenImages((prev) => ({ ...prev, [selectedIndex]: true }))
-                  }
+                  onError={(e) => {
+                    const fallbackCover = getOfficialSpeciesCover(
+                      species.id,
+                      species.scientificName
+                    );
+                    if (
+                      fallbackCover &&
+                      e.currentTarget.dataset.fallbackApplied !== 'true' &&
+                      e.currentTarget.src !== fallbackCover
+                    ) {
+                      e.currentTarget.dataset.fallbackApplied = 'true';
+                      e.currentTarget.src = fallbackCover;
+                    } else {
+                      setBrokenImages((prev) => ({ ...prev, [selectedIndex]: true }));
+                    }
+                  }}
                   className="w-full h-full object-cover"
                 />
               ) : (

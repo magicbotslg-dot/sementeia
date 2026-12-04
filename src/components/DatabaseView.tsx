@@ -20,6 +20,10 @@ import type {
   DatabaseSpeciesItem,
 } from '../types/species';
 import {
+  getOfficialSpeciesCover,
+  getSpeciesCoverCandidates,
+} from '../data/officialSpeciesCovers';
+import {
   loadDatabaseNav,
   saveDatabaseNav,
 } from '../utils/sessionPersistence';
@@ -75,6 +79,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     initialNav?.selectedOfficialId ?? ''
   );
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [thumbAttemptIndex, setThumbAttemptIndex] = useState<Record<string, number>>({});
+  const [plateFallbackUsed, setPlateFallbackUsed] = useState<Record<string, boolean>>({});
   const [lightboxImage, setLightboxImage] = useState<{
     url: string;
     part: string;
@@ -609,7 +615,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               <div className="space-y-1.5 max-h-[420px] lg:max-h-[70vh] overflow-y-auto pr-0.5">
                 {filteredOfficialSpecies.map((sp) => {
                   const isSelected = activeOfficialSpecies?.id === sp.id;
-                  const thumbUrl = sp.plates[0]?.url;
+                  const thumbCandidates = getSpeciesCoverCandidates(
+                    sp.id,
+                    sp.scientificName,
+                    sp.plates.map((p) => p.url)
+                  );
+                  const thumbIdx = thumbAttemptIndex[sp.id] ?? 0;
+                  const thumbUrl = thumbCandidates[thumbIdx];
                   return (
                     <button
                       key={sp.id}
@@ -625,15 +637,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       }`}
                     >
                       <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#111311] shrink-0 border border-[#3D2E22]">
-                        {thumbUrl && !brokenImages[`thumb-${sp.id}`] ? (
+                        {thumbUrl ? (
                           <img
                             src={thumbUrl}
                             alt={sp.scientificName}
                             referrerPolicy="no-referrer"
                             onError={() =>
-                              setBrokenImages((prev) => ({
+                              setThumbAttemptIndex((prev) => ({
                                 ...prev,
-                                [`thumb-${sp.id}`]: true,
+                                [sp.id]: (prev[sp.id] ?? 0) + 1,
                               }))
                             }
                             className="w-full h-full object-cover"
@@ -745,6 +757,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       {activeOfficialSpecies.plates.map((plate, idx) => {
                         const imgKey = `${activeOfficialSpecies.id}-${plate.url}-${idx}`;
                         const isConfirmPlate = confirmDeletePlateKey === plate.url;
+                        const embeddedCover =
+                          idx === 0
+                            ? getOfficialSpeciesCover(
+                                activeOfficialSpecies.id,
+                                activeOfficialSpecies.scientificName
+                              )
+                            : null;
+                        const displayUrl =
+                          idx === 0 && embeddedCover
+                            ? plateFallbackUsed[imgKey]
+                              ? plate.url
+                              : embeddedCover
+                            : plateFallbackUsed[imgKey] && embeddedCover
+                              ? embeddedCover
+                              : plate.url;
 
                         return (
                           <figure
@@ -755,7 +782,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               type="button"
                               onClick={() =>
                                 setLightboxImage({
-                                  url: plate.url,
+                                  url: displayUrl,
                                   part: plate.part,
                                   caption: plate.caption,
                                 })
@@ -765,15 +792,26 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             >
                               {!brokenImages[imgKey] ? (
                                 <img
-                                  src={plate.url}
+                                  src={displayUrl}
                                   alt={plate.caption}
                                   referrerPolicy="no-referrer"
-                                  onError={() =>
-                                    setBrokenImages((prev) => ({
-                                      ...prev,
-                                      [imgKey]: true,
-                                    }))
-                                  }
+                                  onError={() => {
+                                    if (
+                                      !plateFallbackUsed[imgKey] &&
+                                      embeddedCover &&
+                                      displayUrl !== plate.url
+                                    ) {
+                                      setPlateFallbackUsed((prev) => ({
+                                        ...prev,
+                                        [imgKey]: true,
+                                      }));
+                                    } else {
+                                      setBrokenImages((prev) => ({
+                                        ...prev,
+                                        [imgKey]: true,
+                                      }));
+                                    }
+                                  }}
                                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                                 />
                               ) : (

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, Database, MessageCircle, Search, X } from 'lucide-react';
 import { INFO_TOPICS } from '../data/infoTopics';
+import { getSpeciesCoverCandidates } from '../data/officialSpeciesCovers';
 import type { InfoTopic, SpeciesRecord } from '../types/species';
 import {
   BotanicalImageFallback,
@@ -27,7 +28,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showAllCatalog, setShowAllCatalog] = useState(false);
-  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [coverAttemptIndex, setCoverAttemptIndex] = useState<Record<string, number>>({});
 
   const arboretumTopic = INFO_TOPICS.find((t) => t.id === 'arboretum')!;
   const magicbotsTopic = INFO_TOPICS.find((t) => t.id === 'magicbots')!;
@@ -281,8 +282,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {displayedCatalog.map((species) => {
-                const firstImage = species.images[0];
-                const imageFailed = brokenImages[species.id];
+                const coverCandidates = getSpeciesCoverCandidates(
+                  species.id,
+                  species.scientificName,
+                  species.images
+                );
+                const attemptIdx = coverAttemptIndex[species.id] ?? 0;
+                const activeCover = coverCandidates[attemptIdx];
 
                 return (
                   <button
@@ -292,13 +298,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className="group flex flex-col overflow-hidden rounded-3xl bg-[#1C201B]/95 border-2 border-[#5E4533] text-left hover:border-[#5BC13B] active:scale-[0.985] transition-all cursor-pointer"
                   >
                     <div className="aspect-[4/3] w-full overflow-hidden bg-[#121713]">
-                      {firstImage && !imageFailed ? (
+                      {activeCover ? (
                         <img
-                          src={firstImage}
+                          src={activeCover}
                           alt={`${species.popularName} (${species.scientificName})`}
                           referrerPolicy="no-referrer"
                           onError={() =>
-                            setBrokenImages((prev) => ({ ...prev, [species.id]: true }))
+                            setCoverAttemptIndex((prev) => ({
+                              ...prev,
+                              [species.id]: (prev[species.id] ?? 0) + 1,
+                            }))
                           }
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
