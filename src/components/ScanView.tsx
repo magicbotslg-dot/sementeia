@@ -416,16 +416,18 @@ export const ScanView: React.FC<ScanViewProps> = ({
     setVerificationReport(null);
     resetExternalSearchState();
     setIsAnalyzing(true);
-    setAnalysisPhase('Triagem imediata da amostra na imagem...');
+    setAnalysisPhase(
+      'Modo Precisão Extrema: extraindo formato, cor, textura, hilo e proporção...'
+    );
 
     const phaseTimer = window.setTimeout(() => {
       setAnalysisPhase(
-        'Comparando traços-chave discriminantes nos PDFs de referência...'
+        'Comparação cruzada rigorosa contra todas as 7 espécies e fontes oficiais...'
       );
-    }, 1500);
+    }, 2400);
 
     try {
-      const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 896, 0.82);
+      const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 1280, 0.88);
       setCapturedImage(compressedDataUrl);
 
       const requestPayload = JSON.stringify({
@@ -522,6 +524,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
           catalogStatus: 'Não catalogado',
           analyzedPart: data.analyzedPart || data.materialType || 'Não identificada nos PDFs',
           confidence: data.confidence || 'Incompatível',
+          imageQuality: data.imageQuality,
+          morphologicalJustification: data.morphologicalJustification,
+          differentialComparison: data.differentialComparison,
           pdfEvidence:
             data.pdfEvidence ||
             data.notPlantReason ||
@@ -563,6 +568,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
             catalogStatus: 'Catalogado',
             analyzedPart: data.analyzedPart || data.materialType || 'Semente',
             confidence: data.confidence || 'Alta',
+            imageQuality: data.imageQuality,
+            morphologicalJustification: data.morphologicalJustification,
+            differentialComparison: data.differentialComparison,
             pdfEvidence: data.pdfEvidence,
             limitations: data.limitations,
           }
@@ -596,6 +604,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
             catalogStatus: 'Catalogado',
             analyzedPart: data.analyzedPart || data.materialType || 'Semente',
             confidence: data.confidence || 'Alta',
+            imageQuality: data.imageQuality,
+            morphologicalJustification: data.morphologicalJustification,
+            differentialComparison: data.differentialComparison,
             pdfEvidence: data.pdfEvidence,
             limitations: data.limitations,
           };
@@ -1101,6 +1112,16 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 <dt className="font-bold text-[#EFE6D9]">Parte(s) analisada(s):</dt>
                 <dd className="text-[#E2D8CA]">{verificationReport.analyzedPart}</dd>
               </div>
+              <div>
+                <dt className="font-bold text-[#EFE6D9]">Nível de confiança:</dt>
+                <dd className="text-[#F6D086] font-semibold">{verificationReport.confidence}</dd>
+              </div>
+              {verificationReport.imageQuality && (
+                <div>
+                  <dt className="font-bold text-[#EFE6D9]">Qualidade da foto:</dt>
+                  <dd className="text-[#E2D8CA]">{verificationReport.imageQuality}</dd>
+                </div>
+              )}
             </dl>
 
             {/* Ação / Botão Principal de Etapa 2 — Visível imediatamente no topo do resultado */}
@@ -1571,11 +1592,25 @@ export const ScanView: React.FC<ScanViewProps> = ({
               </div>
             )}
 
-            <dl className="space-y-2 text-xs leading-relaxed">
-              <div>
-                <dt className="font-bold text-[#EFE6D9]">Análise e comparação:</dt>
-                <dd className="text-[#E2D8CA]">{verificationReport.pdfEvidence}</dd>
+            <dl className="space-y-2.5 text-xs leading-relaxed">
+              <div className="rounded-xl bg-[#1A110F] border border-[#5E2A20] p-3">
+                <dt className="font-bold text-[#F8B4AD] mb-1">
+                  Justificativa morfológica (por que não foi confirmada):
+                </dt>
+                <dd className="text-[#E2D8CA]">
+                  {verificationReport.morphologicalJustification || verificationReport.pdfEvidence}
+                </dd>
               </div>
+              {verificationReport.differentialComparison && (
+                <div className="rounded-xl bg-[#1A110F] border border-[#5E2A20] p-3">
+                  <dt className="font-bold text-[#F6D086] mb-1">
+                    Comparação com espécies parecidas do banco:
+                  </dt>
+                  <dd className="text-[#E2D8CA]">
+                    {verificationReport.differentialComparison}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="font-bold text-[#EFE6D9]">
                   Observações e guia de foto na aba &ldquo;Escanear&rdquo;:

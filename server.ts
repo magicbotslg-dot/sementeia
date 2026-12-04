@@ -232,24 +232,36 @@ function buildDirectPlateObservations(
   plate: ReferencePlate
 ): string {
   const isDried = plate.part.toLowerCase().includes('ressecada');
+  const isPauBrasilA4Pdf = plate.caption.includes('Paubrasilia enchinata — pau-brasil.pdf');
   const isPauBrasilCatalog =
     plate.caption.includes('L.4463') || plate.caption.includes('L.4336');
+  const isGlazioviiA4Pdf = plate.caption.includes('Enterolobium glaziovii — Orelha de macaco.pdf');
   const isGlazioviiCatalog =
     plate.caption.includes('L.4341') || plate.caption.includes('L.4760');
+  const isMacrolobiumA4Pdf = plate.caption.includes('Macrolobrum talifolium — Óleo de comerenbá.pdf');
   const isMacrolobiumCatalog =
     profile.id === 'macrolobium-latifolium' || plate.caption.includes('L.4149');
+  const isDalbergiaA4Pdf = plate.caption.includes('Dalbergia nigra — jacarandá da bahia.pdf');
   const isDalbergiaCatalog = profile.id === 'dalbergia-nigra';
   const prefix = isDried
     ? 'Variação ressecada/escurecida de semente confirmada no banco do aplicativo.'
-    : isPauBrasilCatalog
-      ? 'Amostra confirmada diretamente no Catálogo de Imagens — Amostras L.4463 e L.4336 de Paubrasilia echinata.'
-      : isGlazioviiCatalog
-        ? 'Amostra confirmada diretamente no Registro Fotográfico de Amostras — Enterolobium glaziovii (Amostras L.4341 e L.4760).'
-        : isMacrolobiumCatalog
-          ? 'Amostra confirmada diretamente no Registro Fotográfico de Sementes e Frutos de Macrolobium latifolium (Óleo-comumbá / Comumbá).'
-          : isDalbergiaCatalog
-            ? 'Amostra confirmada diretamente no Registro Fotográfico Oficial de Dalbergia nigra (Jacarandá-da-Bahia).'
-            : 'Correspondência visual direta confirmada no banco de referências do aplicativo.';
+    : isPauBrasilA4Pdf
+      ? 'Amostra confirmada diretamente no PDF oficial "Paubrasilia enchinata — pau-brasil.pdf" (vista superior sobre folha A4 branca) vinculado a Paubrasilia echinata.'
+      : isPauBrasilCatalog
+        ? 'Amostra confirmada diretamente no Catálogo de Imagens — Amostras L.4463 e L.4336 de Paubrasilia echinata.'
+        : isGlazioviiA4Pdf
+          ? 'Amostra confirmada diretamente no PDF oficial "Enterolobium glaziovii — Orelha de macaco.pdf" (sementes em vista superior sobre fundo claro/folha branca).'
+          : isGlazioviiCatalog
+            ? 'Amostra confirmada diretamente no Registro Fotográfico de Amostras — Enterolobium glaziovii (Amostras L.4341 e L.4760).'
+            : isMacrolobiumA4Pdf
+              ? 'Amostra confirmada diretamente no PDF oficial "Macrolobrum talifolium — Óleo de comerenbá.pdf" (sementes escuras rugosas sobre fundo branco/claro) vinculado a Macrolobium latifolium.'
+              : isMacrolobiumCatalog
+                ? 'Amostra confirmada diretamente no Registro Fotográfico de Sementes e Frutos de Macrolobium latifolium (Óleo-comumbá / Comumbá / Óleo de comerenbá).'
+                : isDalbergiaA4Pdf
+                  ? 'Amostra confirmada diretamente no PDF oficial "Dalbergia nigra — jacarandá da bahia.pdf" (sementes escuras reniformes em vista superior sobre fundo claro/folha branca).'
+                  : isDalbergiaCatalog
+                    ? 'Amostra confirmada diretamente no Registro Fotográfico Oficial de Dalbergia nigra (Jacarandá-da-Bahia).'
+                    : 'Correspondência visual direta confirmada no banco de referências do aplicativo.';
   const extraPdfLabel = profile.additionalPdfFiles?.length
     ? `, ${profile.additionalPdfFiles.join(', ')}`
     : '';
@@ -257,32 +269,45 @@ function buildDirectPlateObservations(
 }
 
 // Curated set of maximally distinct, non-redundant official vision plates per species
-// so Gemini receives every morphological variation & background with ~40% fewer redundant image tokens.
+// covering seed grids, white A4 / light backgrounds, hilum/furrow close-ups, dark lots, and diagnostic fruits/leaves.
 // NOTE: All 100+ official plates remain 100% displayed in Banco de Dados and 100% indexed in visualPlateMatcher.
 const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
   'paubrasilia-echinata': new Set([
-    '/assets/reference/paubrasilia_echinata/catalogo_01_L4463_sementes_papel_quad.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_03_L4336_sementes_fundo_preto.jpg',
-    '/assets/reference/paubrasilia_echinata/semente_ressecada_escura_a.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_04_vagem_aberta_sementes_verdes.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_07_ramo_folhas_bipinadas.jpg',
+    '/assets/aistudio/image_15ace46b.png',
+    '/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
+    '/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
+    '/assets/reference/paubrasilia_echinata/a4_enchinata_12.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_01_sementes_grade_L4463_L4336.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_02_valvas_aculeos_sementes_fundo_preto.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_03_lote_sementes_fundo_preto_a.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_05_sementes_grade_castanho_escuro.jpg',
+    '/assets/reference/paubrasilia_echinata/semente_ressecada_02.jpg',
   ]),
   'enterolobium-glaziovii': new Set([
-    '/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
+    '/assets/aistudio/image_d109ce51.png',
+    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
+    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
     '/assets/reference/enterolobium_glaziovii/catalogo_02_L4760_sementes_papel_quad.jpg',
     '/assets/reference/enterolobium_glaziovii/catalogo_03_L4760_sementes_fundo_preto.jpg',
     '/assets/reference/enterolobium_glaziovii/semente_grade.jpg',
   ]),
   'macrolobium-latifolium': new Set([
+    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
+    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
     '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
     '/assets/aistudio/image_97938e28.png',
+    '/assets/aistudio/image_f951984a.png',
     '/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
     '/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
+    '/assets/reference/macrolobium_latifolium/21_sementes_escuras_fundo_branco_detalhe.jpg',
     '/assets/reference/macrolobium_latifolium/06_frutos_valvas_abertas_grade.jpg',
   ]),
   'dalbergia-nigra': new Set([
+    '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_01.jpg',
+    '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_02.jpg',
     '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
     '/assets/aistudio/image_fec38bcd.png',
+    '/assets/aistudio/image_3cc4f2cb.png',
     '/assets/aistudio/image_bec647b5.png',
     '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
     '/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
@@ -310,12 +335,14 @@ function selectDiagnosticVisionPlates(profile: ReferenceSpeciesProfile): Referen
   if (!curated) {
     return visionCandidates;
   }
-  return visionCandidates.filter(
+  const filtered = visionCandidates.filter(
     (p) =>
       curated.has(p.url) ||
       p.url.includes('/custom') ||
       Boolean((p as ReferencePlate & { isCustom?: boolean }).isCustom)
   );
+  // Safety guarantee: never return 0 plates when a species has sendToVision plates available
+  return filtered.length > 0 ? filtered : visionCandidates;
 }
 
 function getCachedVisionReferenceParts(
@@ -750,7 +777,9 @@ app.get('/api/database', (_req, res) => {
     species: profiles.map((p) => ({
       id: p.id,
       pdfFile: p.pdfFile,
+      additionalPdfFiles: p.additionalPdfFiles || [],
       scientificName: p.scientificName,
+      searchAliases: p.searchAliases || [],
       popularName: p.popularName,
       family: p.family,
       genus: p.genus,
@@ -953,7 +982,11 @@ app.get('/api/fabaceae-search', async (req, res) => {
     res.status(400).json({ error: 'Digite ao menos 3 caracteres do nome científico em FABACEAE.' });
     return;
   }
-  const record = await fetchRefloraFabaceaeTaxon(q);
+  const normalizedQuery = q
+    .replace(/\benchinata\b/gi, 'echinata')
+    .replace(/\bmacrolobrum\b/gi, 'Macrolobium')
+    .replace(/\btalifolium\b/gi, 'latifolium');
+  const record = await fetchRefloraFabaceaeTaxon(normalizedQuery);
   res.json({
     query: q,
     found: Boolean(record),
@@ -1126,9 +1159,14 @@ app.post('/api/identify', async (req, res) => {
         verificationResult: 'erro de verificação',
         catalogStatus: 'Não catalogado',
         analyzedPart: analyzedPartText,
-        confidence: 'Fora do banco principal — Etapa 2 disponível',
+        confidence: 'Incerta — fora do banco principal (Etapa 2 disponível)',
+        imageQuality: 'Verificação visual completa indisponível no momento — recomenda-se nova foto bem focada sobre folha A4 branca ou consulta direta nos portais FABACEAE.',
+        morphologicalJustification:
+          'Não foi possível confirmar com segurança alta compatibilidade morfológica com nenhuma das 7 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata, Melanoxylon brauna, Macrolobium latifolium e Dalbergia nigra). Por critério rígido anti-falso positivo, nenhum resultado foi presumido.',
+        differentialComparison:
+          'Compare diretamente formato/contorno, presença de pleurograma, posição do hilo, textura do tegumento e proporção contra as pranchas oficiais da família FABACEAE nos portais autorizados abaixo.',
         pdfEvidence:
-          'A semente, folha ou flor enviada não correspondeu a nenhuma das 7 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata, Melanoxylon brauna, Macrolobium latifolium e Dalbergia nigra). Acione o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo arbo.jbrj.gov.br (com Família = FABACEAE e código de verificação), specieslink.net / ++speciesLink network e reflora.jbrj.gov.br.',
+          'A semente, folha ou flor enviada não pôde ser confirmada com alta segurança em nenhuma das 7 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata, Melanoxylon brauna, Macrolobium latifolium e Dalbergia nigra). Acione o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo arbo.jbrj.gov.br (com Família = FABACEAE e código de verificação), specieslink.net / ++speciesLink network e reflora.jbrj.gov.br.',
         limitations:
           'Nenhuma catalogação foi adicionada à Minha Galeria. Utilize o botão "Pedir identificação nos sites autorizados (FABACEAE)" acima para iniciar a consulta filtrada por FABACEAE com o código de verificação oficial, ou envie uma nova foto sobre folha A4 branca limpa, tirada de cima (visão superior) e bem focada.',
         seedTable: observedTable,
@@ -1175,6 +1213,8 @@ app.post('/api/identify', async (req, res) => {
         );
         const evidence = buildDirectPlateEvidence(profile, plate);
         const observations = buildDirectPlateObservations(profile, plate);
+        const directJustification = `Correspondência direta confirmada com a prancha oficial (${plate.caption}). Traços morfológicos diagnósticos verificados: Formato/contorno — ${profile.seedTable.shapeContour} Coloração — ${profile.seedTable.color} Tegumento/textura — ${profile.seedTable.glossTexture} Proporção — ${profile.seedTable.proportion}`;
+        const directDifferential = profile.differentialDiagnosis;
 
         res.json({
           isMatchedSeed: true,
@@ -1183,6 +1223,9 @@ app.post('/api/identify', async (req, res) => {
           catalogStatus: 'Catalogado',
           analyzedPart: plate.part,
           confidence: 'Alta',
+          imageQuality: 'Adequada — correspondência direta com prancha oficial de referência.',
+          morphologicalJustification: directJustification,
+          differentialComparison: directDifferential,
           pdfEvidence: evidence,
           limitations: observations,
           foundInArboretum: true,
@@ -1223,7 +1266,7 @@ app.post('/api/identify', async (req, res) => {
       return;
     }
 
-    // Use in-memory cached diagnostic visual references (zero per-request disk I/O & non-redundant vision pack)
+    // Use in-memory cached diagnostic visual references (zero per-request disk I/O & full non-redundant vision pack)
     const referenceParts = getCachedVisionReferenceParts(
       mainBankProfiles,
       pdfFiles,
@@ -1242,78 +1285,110 @@ app.post('/api/identify', async (req, res) => {
       .map((p) => `${p.scientificName} (${p.popularName})`)
       .join(', ');
 
-    const systemInstruction = `Você é o módulo especialista de triagem botânica rápida e precisa do SementIA (família FABACEAE / Hiléia Baiana). Seja direto, técnico e sem rodeios.
+    const systemInstruction = `Você é o motor botânico de **PRECISÃO EXTREMA** do aplicativo sementIA, especializado na identificação morfológica rigorosa de sementes e estruturas vegetais da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
 
-### 1. CHAVE DIAGNÓSTICA DECISIVA — 7 ESPÉCIES DO BANCO OFICIAL
-Compare exclusivamente pelos 6 traços decisivos (Contorno/formato · Curvatura reniforme ou asa/estrutura · Espessura/perfil · Cor do tegumento · Textura/nervação/sulcos · Pleurograma) e estruturas associadas:
+PRINCÍPIO INEGOCIÁVEL: Rigor morfológico e eliminação total de falsos positivos estão ACIMA da velocidade. NUNCA dê palpites apressados nem force correspondência apenas pela cor. Só confirme uma espécie quando houver alta compatibilidade morfológica comprovada ponto a ponto.
+
+=====================================================================
+ETAPA 1 — ANÁLISE VISUAL DETALHADA DA IMAGEM ENVIADA (OBRIGATÓRIA ANTES DE CONCLUIR)
+=====================================================================
+Antes de cogitar qualquer espécie, inspecione minuciosamente a FOTO DO USUÁRIO (preferencialmente sobre folha A4 branca) e extraia objetivamente TODOS os caracteres diagnósticos visíveis:
+1. **Qualidade da imagem (\`imageQuality\`):** avalie nitidez/foco, iluminação/sombras encobrindo a semente, ângulo (zenital/de cima vs oblíquo), contraste com o fundo (folha A4 branca/lisa, grade azul ou fundo escuro) e se a amostra está inteira ou cortada/misturada. Classifique explicitamente iniciando com "Adequada:", "Parcial:" ou "Insuficiente:".
+2. **Formato e contorno (\`extractedMorphology.shapeContour\`):** circular, orbicular, oval, elíptico, reniforme (em forma de rim), oblongo, alado ou achatado/lenticular/túrgido; simetria, curvatura e extremidades (bico discreto, ponta arredondada ou reentrância).
+3. **Coloração e padrões (\`extractedMorphology.colorPattern\`):** tons exatos observados (preto, marrom-escuro, castanho, avermelhado, ocre, âmbar/caramelo, verde imaturo, bicolor), presença de manchas, estrias, faixa marginal contrastante, brilho (lustroso/acetinado) ou opacidade.
+4. **Textura do tegumento / casca (\`extractedMorphology.tegumentTexture\`):** lisa, polida/vitrificada, finamente rugosa, profundamente sulcada/enrugada de forma irregular, estriada, fissurada, coriácea/sublenhosa ou opaca.
+5. **Estruturas específicas de Fabaceae (\`extractedMorphology.fabaceaeStructures\`):** presença, formato, posição e cor do **hilo** (circular, linear, marginal, basal ou em reentrância hilar); presença ou ausência de **pleurograma / linha de fissura ovalada** nas faces laterais; presença de **arilo**, **micrópila**, **bico de inserção**, **ala membranácea / invólucro papiráceo** ou **endocarpo alado** (nunca confundir ala/endocarpo com a semente).
+6. **Proporção e dimensões estimadas (\`extractedMorphology.proportionScale\`):** relação comprimento × largura × espessura e estimativa de tamanho usando a referência do fundo (folha A4, malha quadriculada azul de 1 cm, fruto adjacente ou proporção do enquadramento).
+
+=====================================================================
+ETAPA 2 — COMPARAÇÃO CRUZADA RIGOROSA CONTRA AS 7 ESPÉCIES OFICIAIS DO SEMENTIA
+=====================================================================
+Confronte os caracteres extraídos na Etapa 1 ponto a ponto com CADA UMA das 7 espécies oficiais do banco e com as pranchas anexadas (eliminando sistematicamente qualquer espécie que divergir em hilo, pleurograma, textura, espessura ou proporção):
 
 1. **Paubrasilia echinata** (Pau-brasil):
-   - Contorno: oval-arredondado, suborbicular ou levemente cordiforme/assimétrico (~1,1–1,5 cm) com pequeno bico de inserção; SEM curvatura reniforme nem asa.
-   - Espessura: achatada/lenticular fina com bordas suaves.
-   - Cor: bege-acinzentada, castanho-clara/alaranjada, marrom-avermelhada, verde-clara (imatura em valva) ou RESSECADA/ESCURA (marrom-acinzentada/enegrecida).
-   - Textura/Pleurograma: lisa a finamente rugosa quando ressecada; SEM pleurograma.
-   - Partes: vagens achatadas COM acúleos/espinhos; folhas bipinadas de folíolos pequenos oblongos.
+   - Formato/contorno: achatada a discretamente convexa (lenticular/discoidal comprimida), contorno oval-arredondado a suborbicular ou levemente cordiforme/assimétrico, bordas arredondadas suaves e pequeno bico discreto na inserção; SEM curvatura reniforme estreita nem ala.
+   - Coloração/padrões: verde-claro (imatura em valva), bege-amarelado, castanho-claro/alaranjado, castanho-avermelhado, marrom-acinzentado até a variação RESSECADA/ESCURA (marrom-escuro/enegrecido).
+   - Textura do tegumento: fosca a levemente acetinada, lisa a finamente rugosa/com discretas estrias radiais quando ressecada (NUNCA profundamente sulcada/coriácea como Macrolobium).
+   - Estruturas Fabaceae: hilo basal/apical discreto junto ao pequeno bico de inserção; AUSÊNCIA de pleurograma; sem arilo nem ala.
+   - Proporção/escala: compacta e larga (~1,1 a 1,5 cm, comprimento e largura próximos, baixa espessura de perfil).
+   - Partes associadas: vagens achatadas com acúleos/espinhos; folhas bipinadas de numerosos folíolos pequenos oblongos.
 
 2. **Melanoxylon brauna** (Braúna):
-   - Contorno: alongado, elíptico-oblongo a levemente curvo ou clavado-assimétrico; associada a ASA/invólucro papiráceo bege-amarelado (separar asa da semente).
-   - Espessura: moderadamente achatada/abaulada e firme.
-   - Cor: marrom-avermelhada a castanho-escura.
-   - Textura/Pleurograma: brilho acetinado/lustroso com finas rugas/estrias; SEM pleurograma.
+   - Formato/contorno: alongada, elíptico-oblonga a levemente reniforme/curva ou clavado-assimétrica (uma lateral convexa e a oposta reta/levemente inflexa), moderadamente achatada a abaulada e firme.
+   - Coloração/padrões: marrom-avermelhada, castanho-escura a pardo-acinzentada, brilho discreto a moderado (acetinado/lustroso).
+   - Textura do tegumento: lisa-acetinada com finas rugas ou estrias longitudinais/irregulares.
+   - Estruturas Fabaceae: hilo pequeno lateral/sub-basal; AUSÊNCIA de pleurograma; frequentemente acompanhada de **ala/invólucro papiráceo bege-amarelado** (SEPARAR rigorosamente a asa papirácea da semente marrom-escura).
+   - Proporção/escala: estreita e alongada (comprimento claramente maior que a largura em qualquer ângulo).
+   - Partes associadas: vagem achatada lenhosa-fibrosa ondulada/constrita; folhas com folíolos grandes ovais-lanceolados; casca profundamente fissurada.
 
-3. **Enterolobium contortisiliquum** (Timburi / Orelha-de-negro):
-   - Contorno: oval-elíptico a oblongo-arredondado (~1,4–1,7 cm; maior que E. glaziovii); SEM curvatura reniforme nem asa.
-   - Espessura: ESPESSA, túrgida/abaulada e encorpada (nunca achatada).
-   - Cor: castanho-escura, marrom-avermelhada ou ocre-escura.
-   - Textura/Pleurograma: lisa a acetinada; COM pleurograma ovalado nítido.
-   - Partes: fruto lenhoso escuro em forma de orelha/rim liso-ondulado; folhas bipinadas.
+3. **Enterolobium contortisiliquum** (Tamboril / Orelha-de-negro):
+   - Formato/contorno: oval-elíptico a oblongo-arredondado, simétrico a levemente assimétrico, extremidades arredondadas; perfil **ESPESSO, túrgido/abaulado e encorpado** (ovoide/elipsoide comprimido, nunca achatado como disco).
+   - Coloração/padrões: castanho-escura, marrom-avermelhada, pardo-acinzentada ou ocre-escura, frequentemente com borda/faixa lateral contrastante.
+   - Textura do tegumento: lisa a levemente acetinada e rígida (menos vitrificada/mel-claro que E. glaziovii).
+   - Estruturas Fabaceae: **PLEUROGRAMA (linha de fissura) ovalado/em U nítido e bem marcado em ambas as faces**; hilo pequeno basal/apical (podendo reter pequeno funículo/resíduo fibroso); sem arilo nem ala.
+   - Proporção/escala: claramente MAIOR, mais larga e bojuda que E. glaziovii (~1,4 a 1,7 cm; ~1,5 quadrado grande na malha azul).
+   - Partes associadas: fruto lenhoso escuro em forma de orelha/anel com superfície lisa a levemente ondulada (sem verrugas densas).
 
 4. **Enterolobium glaziovii** (Orelha-de-macaco · L.4341 / L.4760 / L.4866):
-   - Contorno: oval-oblongo a estreito-elíptico compacto (~0,9–1,2 cm; visivelmente MENOR e mais estreito que E. contortisiliquum); SEM asa.
-   - Espessura: túrgida/abaulada e espessa para o porte reduzido.
-   - Cor: caramelo/âmbar-alaranjado vivo (L.4341), mel, ocre, castanho-claro ou oliva-acinzentado (L.4760).
-   - Textura/Pleurograma: muito lisa e fortemente lustrosa/brilhante; COM pleurograma ovalado nítido.
-   - Partes: fruto reniforme lenhoso fortemente tuberculado/verrucoso e rugoso; folhas bipinadas plumosas lineares.
+   - Formato/contorno: oval-oblongo a estreito-elíptico ou levemente obovado, compacto e regular; perfil **túrgido/abaulado e espesso** em relação ao pequeno porte (nunca achatado como moeda).
+   - Coloração/padrões: âmbar-alaranjado/caramelo vivo (L.4341), mel/dourado-amarronzado, castanho-claro, ocre ou oliva-acinzentado (L.4760).
+   - Textura do tegumento: **muito lisa e fortemente lustrosa/brilhante** (aspecto polido/vitrificado).
+   - Estruturas Fabaceae: **PLEUROGRAMA ovalado nítido na face lateral**; hilo pequeno basal; sem arilo nem ala.
+   - Proporção/escala: visivelmente MENOR e mais estreita que E. contortisiliquum (~0,9 a 1,2 cm; ~1 quadrado grande na malha azul).
+   - Partes associadas: fruto lenhoso reniforme fortemente **tuberculado/verrucoso e profundamente rugoso**; folhas bipinadas plumosas lineares.
 
 5. **Schizolobium parahyba** (Guapuruvu):
-   - Contorno: oval-elíptico largo a obovado-arredondado de GRANDE porte; associada a endocarpo alado em forma de gota/espátula (bege/cinza/marrom craquelado — não confundir com a semente).
-   - Espessura: achatada a moderadamente comprimida, porém firme/encorpada.
-   - Cor: bege-amarelada, ocre-clara, marrom-acinzentada ou castanho-escura.
-   - Textura/Pleurograma: lisa a finamente fosca/acetinada (sem sulcos profundos); SEM pleurograma.
+   - Formato/contorno: oval-elíptico largo a obovado-arredondado, regular, de **GRANDE porte**; achatada a moderadamente comprimida, porém firme e encorpada (mais robusta que Paubrasilia e menos cilíndrica/túrgida que Enterolobium).
+   - Coloração/padrões: bege-amarelada, ocre-clara, marrom-acinzentada ou castanho-escura.
+   - Textura do tegumento: lisa a finamente fosca/acetinada e dura (sem sulcos profundos irregulares).
+   - Estruturas Fabaceae: hilo basal/apical discreto; AUSÊNCIA de pleurograma; frequentemente associada a **endocarpo alado em forma de gota/espátula** (bege, cinza ou marrom craquelado — não confundir o endocarpo alado com a semente).
+   - Proporção/escala: semente grande e robusta, mais espessa e encorpada que Paubrasilia e sem a rugosidade profunda de Macrolobium.
 
 6. **Macrolobium latifolium** (Óleo-comumbá / Comumbá · Detarioideae · L.4149):
-   - Contorno: GRANDE e largo (~2,0–3,5 cm × ~1,8–3,0 cm), variando entre orbicular, ovalado e sub-reniforme/oblongo no mesmo lote; SEM asa.
-   - Espessura: fortemente achatada/laminar com bordas ligeiramente espessadas e lisas.
-   - Cor: marrom-escura a castanho-avermelhada opaca (cotilédones AMARELO-VIVOS quando partida ao meio).
-   - Textura/Pleurograma: TRAÇO DECISIVO — tegumento coriáceo/sublenhoso FORTEMENTE rugoso, profundamente sulcado e enrugado de forma irregular por toda a superfície; SEM pleurograma.
-   - Partes: vagens alongadas achatadas amareladas/ocráceas com valvas abertas; folhas unijugadas (1 par de folíolos grandes).
+   - Formato/contorno: **GRANDE e larga**, fortemente achatada/laminar (comprimida lateralmente), contorno variando entre orbicular, ovalado e sub-reniforme/oblongo, com **bordas contínuas ligeiramente espessadas e lisas**; quando partida ao meio, exibe **cotilédones amarelo-vivos**.
+   - Coloração/padrões: marrom-escura a castanho-avermelhada **opaca** na casca externa (cotilédones amarelo-intensos no interior).
+   - Textura do tegumento: **TRAÇO DECISIVO** — tegumento coriáceo a sublenhoso, **fortemente rugoso, profundamente sulcado e enrugado de forma irregular** por toda a superfície (nervuras/sulcos pronunciados), contrastando com as bordas lisas e levemente espessadas.
+   - Estruturas Fabaceae: hilo marginal/lateral discreto na borda espessada; **AUSÊNCIA total de pleurograma**; sem arilo nem ala.
+   - Proporção/escala: grande (~2,0 a 3,5 cm × ~1,8 a 3,0 cm; ~2 a 3,5 quadrados na malha azul), muito maior que Paubrasilia e Dalbergia.
+   - Partes associadas: vagens alongadas achatadas amareladas/ocráceas; folhas unijugadas (1 par de folíolos grandes).
 
 7. **Dalbergia nigra** (Jacarandá-da-Bahia):
-   - Contorno: PEQUENA e estreita/alongada, RENIFORME/CURVA a oblongo-elíptica com reentrância hilar nítida e extremidades arredondadas; SEM asa na semente.
-   - Espessura: achatada e comprimida lateralmente (perfil fino).
-   - Cor: castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida (em malha azul, fundo escuro ou fundo branco/claro).
-   - Textura/Pleurograma: tegumento liso a levemente estriado/rugoso ou fosco/acetinado; SEM pleurograma.
-   - Partes: frutos/vagens alongados estreitos e achatados (samaróides) sem espinhos; folhas compostas de numerosos folíolos oblongos/elípticos; flores pequenas brancas/creme.
+   - Formato/contorno: **PEQUENA, estreita/alongada e RENIFORME/CURVA** a oblongo-elíptica, com extremidades arredondadas e **reentrância hilar lateral nítida**; fortemente achatada e comprimida lateralmente (perfil fino).
+   - Coloração/padrões: castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida.
+   - Textura do tegumento: fino a moderadamente rígido, liso a levemente estriado/rugoso ou fosco/acetinado.
+   - Estruturas Fabaceae: **hilo marginal/lateral bem visível situado na reentrância côncava (sinus reniforme)**; **AUSÊNCIA de pleurograma**; sem arilo e sem ala na semente isolada.
+   - Proporção/escala: pequena, fina e nitidamente reniforme/estreita em comparação às demais espécies do banco.
+   - Partes associadas: frutos/vagens alongados estreitos achatados (samaróides) sem espinhos; folhas compostas de numerosos folíolos oblongos/elípticos; flores pequenas brancas/creme.
 
-### 2. PROTOCOLO OBRIGATÓRIO: TRIAGEM DIRETA + VERIFICAÇÃO CRUZADA RIGOROSA
-1. **Triagem direta:** Identifique a(s) parte(s) visíveis e leia objetivamente os 6 traços decisivos na foto do usuário (sem rodeios).
-2. **Verificação cruzada contra TODAS as 7 espécies:** Antes de confirmar qualquer espécie, confronte o candidato principal contra os pares mais próximos:
-   - *Dalbergia nigra* vs *Melanoxylon brauna* (reniforme fina/pequena sem asa vs alongada/encorpada acetinada com invólucro papiráceo) e vs *Paubrasilia echinata* (reniforme estreita vs lenticular/suborbicular com bico);
-   - *Macrolobium latifolium* vs *Paubrasilia echinata* vs *Schizolobium parahyba* (grande com sulcos profundos irregulares e borda espessada lisa vs menor quase lisa com bico vs lisa/fosca encorpada com endocarpo alado);
-   - *Enterolobium glaziovii* vs *Enterolobium contortisiliquum* (menor/estreita âmbar-lustrosa vs maior/mais escura e encorpada, ambas túrgidas com pleurograma).
-3. **Regra absoluta anti-palpite:** Só defina "isMatchedSeed": true e "catalogStatus": "Catalogado" quando TODOS os traços decisivos visíveis coincidirem de forma segura com uma única espécie do banco. Se houver semelhança apenas parcial, dúvida real entre espécies, ou foto desfocada/cortada/distante/subexposta:
-   - Defina "isMatchedSeed": false, "verificationResult": "erro de verificação", "catalogStatus": "Não catalogado";
-   - Nunca invente dados de Origem/Ambiente nem simule consultas CAPTCHA;
-   - Preencha "observedSeedTable" apenas com o que está visível (use "Não consta na base consultada / requer verificação em FABACEAE" em Origem/Ambiente);
-   - Em "pdfEvidence", aponte objetivamente os critérios diferenciadores que afastaram os candidatos do banco e direcione exclusivamente para arbo.jbrj.gov.br (Família = FABACEAE + "Digite o código (*)"), specieslink.net (Família = FABACEAE) e reflora.jbrj.gov.br.
+COMPARAÇÃO DIFERENCIAL OBRIGATÓRIA ENTRE PARES SEMELHANTES:
+Sempre confronte explicitamente as 2 ou mais espécies mais parecidas antes de concluir:
+- *Enterolobium contortisiliquum* vs *Enterolobium glaziovii*: ambas túrgidas com pleurograma ovalado — diferenciar por porte/largura (~1,4–1,7 cm bojuda vs ~0,9–1,2 cm estreita), cor/brilho (castanho-escura/avermelhada acetinada vs âmbar/caramelo/mel fortemente lustrosa) e rugosidade do fruto.
+- *Dalbergia nigra* vs *Melanoxylon brauna*: ambas castanho-escuras e alongadas sem pleurograma — diferenciar por contorno/hilo (menor, muito fina e claramente reniforme com reentrância hilar lateral sem asa vs mais encorpada/alongada, acetinada/lustrosa com finas estrias e associada a invólucro papiráceo bege).
+- *Macrolobium latifolium* vs *Paubrasilia echinata* vs *Schizolobium parahyba*: sementes achatadas sem pleurograma — diferenciar por porte, textura e borda (Macrolobium: grande ~2–3,5 cm, coriácea profundamente sulcada/enrugada de forma irregular com bordas lisas espessadas; Paubrasilia: menor ~1,1–1,5 cm, lenticular quase lisa ou finamente rugosa com pequeno bico de inserção; Schizolobium: grande, mais encorpada, tegumento liso/fosco sem sulcos profundos e associada a endocarpo alado em gota).
+- Semente escura/ressecada de *Paubrasilia echinata* vs *Dalbergia nigra*: suborbicular/oval-larga com bico de inserção vs estreita/reniforme com reentrância hilar lateral.
 
-### 3. CONCISÃO TÉCNICA (RESPOSTA RÁPIDA E OBJETIVA)
-- Escreva "pdfEvidence" em 2 a 4 frases diretas listando os traços decisivos confirmados (ou divergentes) e o resultado da verificação cruzada contra os candidatos mais próximos, sem repetições.
-- Escreva "limitations" em 1 a 2 frases objetivas.`;
+=====================================================================
+ETAPA 3 — CRITÉRIO RÍGIDO DE CONFIANÇA E FORMATO CLARO DE RESPOSTA
+=====================================================================
+1. **Quando CONFIRMAR (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`):**
+   - EXCLUSIVAMENTE quando \`imageQuality\` for "Adequada" ou "Parcial" (com traços-chave visíveis), \`confidence\` for **"Alta"** ou **"Média-alta"**, e TODOS os caracteres diagnósticos visíveis (formato/contorno, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala, coloração compatível e proporção) coincidirem inequivocamente com UMA ÚNICA das 7 espécies oficiais, após descartar as espécies parecidas.
+2. **Quando REJEITAR / INFORMAR INCERTEZA (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`):**
+   - Foto borrada, tremida, com sombra forte cobrindo o tegumento/hilo, ângulo desfavorável, semente cortada/muito distante ou fundo confuso que impeça ver os traços decisivos;
+   - Semelhança apenas por cor ou compatibilidade meramente parcial/ambígua entre 2+ espécies;
+   - Semente de outra espécie de Fabaceae (ou outra família) que não pertence com segurança às 7 espécies oficiais (nunca invente resultados nem force um encaixe!).
+   - Nesses casos, explique claramente em \`morphologicalJustification\` e \`limitations\` quais detalhes morfológicos ou problemas da imagem impediram a confirmação, e em \`differentialComparison\` quais espécies parecidas do banco foram descartadas e por qual critério; direcione a Etapa 2 para arbo.jbrj.gov.br (Família = FABACEAE + "Digite o código (*)"), specieslink.net e reflora.jbrj.gov.br.
+3. **Campos claros e didáticos para o usuário:**
+   - \`morphologicalJustification\`: justificativa morfológica detalhada e clara em português natural, citando exatamente o que foi observado na foto (formato/contorno, coloração/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala e proporção) que confirmou a espécie (ou impediu a confirmação).
+   - \`differentialComparison\`: diferenciação rápida e prática em relação às espécies mais parecidas do banco (2 a 3 frases objetivas) para evitar confusão em campo.
+   - \`pdfEvidence\`: resumo técnico objetivo da comparação cruzada com o banco oficial e fontes da Hiléia Baiana.`;
 
-    const promptText = `Banco Oficial (${mainBankProfiles.length}): ${speciesNamesList}
+    const promptText = `Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
 IDs locais: ${catalogListText}
 
-A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços diagnósticos decisivos e a verificação cruzada rigorosa contra todas as 7 espécies e pranchas anexadas. Se houver dúvida real ou correspondência apenas parcial, retorne "erro de verificação" (isMatchedSeed: false, Não catalogado) citando os critérios diferenciadores exatos e direcionando para os portais FABACEAE autorizados. Retorne apenas o JSON conciso.`;
+A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRECISÃO EXTREMA em 3 etapas:
+1) Extraia primeiro \`imageQuality\` e todos os 5 blocos de \`extractedMorphology\` (formato/contorno, coloração/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala, e proporção/dimensões estimadas) diretamente da foto;
+2) Compare ponto a ponto com todas as 7 espécies oficiais e pranchas anexadas, eliminando sistematicamente espécies que divergem em hilo, pleurograma, textura, espessura ou proporção, e realizando comparação diferencial entre as mais parecidas;
+3) Só confirme (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`) se houver alta compatibilidade morfológica comprovada. Caso a foto esteja borrada, com sombra, em mau ângulo ou não corresponda com segurança ao banco, retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\` explicando claramente quais detalhes impediram a confirmação. Retorne apenas o JSON estruturado.`;
 
     const runModelCall = async (model: string) =>
       ai.models.generateContent({
@@ -1321,7 +1396,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
         contents: {
           parts: [
             ...referenceParts,
-            { text: '[FOTO DO USUÁRIO PARA VERIFICAÇÃO]:' },
+            { text: '[FOTO DO USUÁRIO PARA ANÁLISE DE PRECISÃO EXTREMA]:' },
             {
               inlineData: {
                 mimeType: validMime,
@@ -1333,15 +1408,59 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
         },
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
+              imageQuality: {
+                type: Type.STRING,
+                description:
+                  'Avaliação objetiva da foto iniciando por "Adequada:", "Parcial:" ou "Insuficiente:", detalhando nitidez/foco, iluminação/sombras, ângulo e contraste com o fundo (folha A4 branca ou outro).',
+              },
+              extractedMorphology: {
+                type: Type.OBJECT,
+                description:
+                  'Etapa 1 obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 5 conjuntos de caracteres morfológicos visíveis na foto do usuário.',
+                properties: {
+                  shapeContour: {
+                    type: Type.STRING,
+                    description:
+                      'Formato e contorno observados (circular, orbicular, oval, elíptico, reniforme, oblongo, alado, achatado ou túrgido; simetria e extremidades).',
+                  },
+                  colorPattern: {
+                    type: Type.STRING,
+                    description:
+                      'Coloração exata e padrões (tons específicos, manchas, estrias, faixa marginal, brilho ou opacidade).',
+                  },
+                  tegumentTexture: {
+                    type: Type.STRING,
+                    description:
+                      'Textura do tegumento/casca (lisa, polida, rugosa, enrugada, profundamente sulcada, estriada, fissurada ou opaca).',
+                  },
+                  fabaceaeStructures: {
+                    type: Type.STRING,
+                    description:
+                      'Estruturas de Fabaceae observadas ou ausentes: presença, formato, posição e cor do hilo (circular, linear, marginal, reentrância hilar), pleurograma/linha de fissura ovalada, arilo, micrópila, bico de inserção ou ala/endocarpo alado.',
+                  },
+                  proportionScale: {
+                    type: Type.STRING,
+                    description:
+                      'Proporção comprimento × largura × espessura e dimensões estimadas com base na referência do fundo.',
+                  },
+                },
+                required: [
+                  'shapeContour',
+                  'colorPattern',
+                  'tegumentTexture',
+                  'fabaceaeStructures',
+                  'proportionScale',
+                ],
+              },
               isMatchedSeed: {
                 type: Type.BOOLEAN,
                 description:
-                  'true apenas quando a imagem corresponder consistentemente a uma das 7 espécies do banco principal (incluindo semente ressecada/escura de Paubrasilia echinata, sementes/cotilédones amarelos e frutos de Macrolobium latifolium, sementes achatadas reniformes, vagens samaróides, folhas compostas e flores brancas/creme de Dalbergia nigra, frutos/vagens, ramos/folhas, flores ou cascas); false caso contrário.',
+                  'true APENAS quando houver alta compatibilidade morfológica comprovada (confiança Alta ou Média-alta e qualidade de imagem suficiente) com exatamente uma das 7 espécies do banco principal; false em qualquer caso de dúvida, compatibilidade parcial, foto borrada/sombreada ou espécie fora do banco.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
@@ -1351,7 +1470,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
               verificationResult: {
                 type: Type.STRING,
                 description:
-                  'Nome científico exato de uma das 7 espécies do banco principal, OU exatamente "erro de verificação" quando não corresponder ao banco principal.',
+                  'Nome científico exato de uma das 7 espécies do banco principal quando isMatchedSeed for true, OU exatamente "erro de verificação" quando false.',
               },
               catalogStatus: {
                 type: Type.STRING,
@@ -1361,11 +1480,22 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
               analyzedPart: {
                 type: Type.STRING,
                 description:
-                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Semente e flor; Fruto/vagem e asa; Folha; Casca; Objeto não botânico).',
+                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Semente e fruto/vagem; Fruto/vagem e asa; Folha; Flor; Casca; Objeto não botânico).',
               },
               confidence: {
                 type: Type.STRING,
-                description: 'Confiança objetiva: Alta, Média-alta, Média, Baixa ou Incompatível.',
+                description:
+                  'Confiança rigorosa: Alta, Média-alta, Média, Baixa, Incerta ou Incompatível. Use Alta ou Média-alta SOMENTE quando todos os caracteres decisivos visíveis coincidirem com segurança.',
+              },
+              morphologicalJustification: {
+                type: Type.STRING,
+                description:
+                  'Justificativa morfológica detalhada em linguagem clara: liste exatamente quais traços visíveis da semente (formato/contorno, cor/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala e proporção) confirmaram a espécie — ou, em caso de erro de verificação, quais detalhes morfológicos ou defeitos da foto impediram a confirmação.',
+              },
+              differentialComparison: {
+                type: Type.STRING,
+                description:
+                  'Diferenciação rápida em relação às 2 ou mais espécies mais parecidas do banco (comparando hilo, pleurograma, textura, espessura e proporção) para evitar confusão em campo.',
               },
               fabaceaeCandidate: {
                 type: Type.STRING,
@@ -1375,12 +1505,12 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
               pdfEvidence: {
                 type: Type.STRING,
                 description:
-                  'Análise e comparação objetiva contra as 7 espécies do banco principal (semelhanças e diferenças contra candidatos parecidos) e, se fora do banco, detalhamento do fallback em FABACEAE nos portais autorizados comparando as mesmas estruturas presentes na imagem.',
+                  'Síntese técnica da comparação cruzada com o banco oficial (7 espécies) e referências da Hiléia Baiana (Programa Arboretum, Reflora, speciesLink, Jabot).',
               },
               limitations: {
                 type: Type.STRING,
                 description:
-                  'Observações objetivas: limitações de ângulo/foco/iluminação, variação de ressecamento/escurecimento, ausência de dados ou exigência do código de verificação "Digite o código (*)" nos portais.',
+                  'Observações objetivas sobre qualidade da foto (foco, sombra, ângulo), variações naturais de ressecamento ou orientações para confirmação nos portais FABACEAE.',
               },
               observedSeedTable: {
                 type: Type.OBJECT,
@@ -1403,12 +1533,16 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
               },
             },
             required: [
+              'imageQuality',
+              'extractedMorphology',
               'isMatchedSeed',
               'isPlantMaterial',
               'verificationResult',
               'catalogStatus',
               'analyzedPart',
               'confidence',
+              'morphologicalJustification',
+              'differentialComparison',
               'fabaceaeCandidate',
               'pdfEvidence',
               'limitations',
@@ -1450,12 +1584,12 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
     const generateWithRetry = async () => {
       let lastError: unknown;
       const aiStart = Date.now();
-      const TOTAL_BUDGET_MS = 22000;
+      const TOTAL_BUDGET_MS = 52000;
 
-      // 1. Primary: gemini-4-hydrogen (skip during cooldown if daily free-tier 429 quota was reached)
+      // 1. Primary (Extreme Precision): gemini-4-hydrogen with ThinkingLevel.HIGH
       if (Date.now() >= primaryModelCooldownUntil) {
         try {
-          return await withTimeout(runModelCall('gemini-4-hydrogen'), 11000);
+          return await withTimeout(runModelCall('gemini-4-hydrogen'), 34000);
         } catch (err: unknown) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
@@ -1467,15 +1601,19 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
         }
       }
 
-      // 2. Fast fallback: gemini-3.1-flash-lite (up to 2 rapid attempts within proxy-safe budget)
-      const liteDelays = [0, 500];
+      // 2. Fallback (still ThinkingLevel.HIGH): gemini-3.1-flash-lite within proxy-safe budget
+      const liteDelays = [0, 600];
       for (let i = 0; i < liteDelays.length; i++) {
-        if (Date.now() - aiStart >= TOTAL_BUDGET_MS) break;
+        const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
+        if (remaining < 6000) break;
         if (liteDelays[i] > 0) {
           await new Promise((resolve) => setTimeout(resolve, liteDelays[i]));
         }
         try {
-          return await withTimeout(runModelCall('gemini-3.1-flash-lite'), 9500);
+          return await withTimeout(
+            runModelCall('gemini-3.1-flash-lite'),
+            Math.min(16000, Math.max(8000, remaining - 500))
+          );
         } catch (err: unknown) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
@@ -1519,13 +1657,66 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
       .trim();
     const parsed = JSON.parse(cleanedJsonText);
 
-    const NOT_AVAILABLE = 'Não disponível no banco de dados de PDFs do aplicativo';
+    const extracted = parsed.extractedMorphology || {};
+    const imageQualityText =
+      typeof parsed.imageQuality === 'string' ? parsed.imageQuality.trim() : '';
+    const confidenceText =
+      typeof parsed.confidence === 'string' ? parsed.confidence.trim() : '';
+    const confidenceLower = confidenceText.toLowerCase();
+    const isHighConfidence =
+      confidenceLower === 'alta' ||
+      confidenceLower === 'média-alta' ||
+      confidenceLower === 'media-alta' ||
+      confidenceLower.startsWith('alta ') ||
+      confidenceLower.startsWith('média-alta') ||
+      confidenceLower.startsWith('media-alta');
+    const isInsufficientImageQuality = imageQualityText
+      .toLowerCase()
+      .startsWith('insuficiente');
 
-    // Server-side strict verification guardrail
+    // Hydrate confirmed seed match deterministically ONLY from official verified main-bank profiles
+    const verificationLower = String(parsed.verificationResult || '').trim().toLowerCase();
+    const matchedProfile = mainBankProfiles.find(
+      (p) =>
+        p.scientificName.toLowerCase() === verificationLower ||
+        (p.searchAliases || []).some((alias) => alias.toLowerCase() === verificationLower)
+    );
+
+    const buildExtractedMorphologySummary = (): string => {
+      const segments: string[] = [];
+      if (extracted.shapeContour) segments.push(`Formato/contorno: ${extracted.shapeContour}`);
+      if (extracted.colorPattern) segments.push(`Coloração/padrões: ${extracted.colorPattern}`);
+      if (extracted.tegumentTexture)
+        segments.push(`Textura do tegumento: ${extracted.tegumentTexture}`);
+      if (extracted.fabaceaeStructures)
+        segments.push(`Estruturas de Fabaceae: ${extracted.fabaceaeStructures}`);
+      if (extracted.proportionScale)
+        segments.push(`Proporção/escala: ${extracted.proportionScale}`);
+      return segments.join(' · ');
+    };
+
+    const extractedSummary = buildExtractedMorphologySummary();
+    const morphologicalJustification =
+      (typeof parsed.morphologicalJustification === 'string' &&
+        parsed.morphologicalJustification.trim()) ||
+      extractedSummary ||
+      parsed.pdfEvidence ||
+      '';
+    const differentialComparison =
+      (typeof parsed.differentialComparison === 'string' &&
+        parsed.differentialComparison.trim()) ||
+      (matchedProfile ? matchedProfile.differentialDiagnosis : '');
+
+    // Server-side Extreme Precision anti-false-positive guardrail:
+    // Confirm ONLY when isMatchedSeed=true, exact official profile exists, confidence is Alta/Média-alta,
+    // and image quality is NOT Insuficiente.
     const isErrorResult =
       !parsed.isMatchedSeed ||
+      !matchedProfile ||
       !parsed.verificationResult ||
-      String(parsed.verificationResult).toLowerCase().includes('erro de verificação');
+      String(parsed.verificationResult).toLowerCase().includes('erro de verificação') ||
+      !isHighConfidence ||
+      isInsufficientImageQuality;
 
     if (isErrorResult) {
       const analyzedPartText = parsed.analyzedPart || 'Não identificada no banco principal';
@@ -1540,31 +1731,51 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
       const NOT_VERIFIED_PORTAL =
         'Não consta na base consultada (requer verificação em FABACEAE nos portais autorizados)';
 
+      const rejectionReasonPrefix =
+        parsed.isMatchedSeed && (!isHighConfidence || isInsufficientImageQuality)
+          ? isInsufficientImageQuality
+            ? 'Qualidade de imagem insuficiente para confirmação segura (foco, sombra ou enquadramento impedem avaliar os traços decisivos). '
+            : `Nível de confiança (${confidenceText || 'insuficiente'}) abaixo do critério rígido de Precisão Extrema — confirmação bloqueada para evitar falso positivo. `
+          : '';
+
+      const finalJustification =
+        `${rejectionReasonPrefix}${morphologicalJustification || 'Os caracteres morfológicos visíveis não permitiram confirmar com segurança nenhuma das 7 espécies oficiais do banco.'}`.trim();
+
       res.json({
         isMatchedSeed: false,
         isPlantMaterial: Boolean(parsed.isPlantMaterial),
         verificationResult: 'erro de verificação',
         catalogStatus: 'Não catalogado',
         analyzedPart: analyzedPartText,
-        confidence: parsed.confidence || 'Incompatível',
+        confidence: isInsufficientImageQuality
+          ? 'Incerta (qualidade da foto insuficiente)'
+          : confidenceText || 'Incompatível',
+        imageQuality: imageQualityText || 'Avaliação de nitidez/iluminação pendente.',
+        morphologicalJustification: finalJustification,
+        differentialComparison:
+          differentialComparison ||
+          'Nenhuma das 7 espécies do banco apresentou compatibilidade completa em formato, hilo, pleurograma, textura do tegumento e proporção.',
         pdfEvidence:
-          parsed.pdfEvidence ||
-          'A amostra enviada não corresponde a nenhuma das 7 espécies do banco principal. Acionado o fluxo da Etapa 2 para consulta na família FABACEAE nos portais autorizados.',
+          `${rejectionReasonPrefix}${parsed.pdfEvidence || 'A amostra enviada não pôde ser confirmada com segurança em nenhuma das 7 espécies do banco principal. Acionado o fluxo da Etapa 2 para consulta na família FABACEAE nos portais autorizados.'}`.trim(),
         limitations:
           parsed.limitations ||
-          'Nenhuma catalogação foi realizada no acervo principal. Para consultar registros externos em arbo.jbrj.gov.br, selecione Família = FABACEAE e preencha "Digite o código (*)".',
+          'Nenhuma catalogação foi realizada no acervo principal. Envie uma nova foto bem focada, de cima e sobre folha A4 branca sem sombras, ou consulte os portais FABACEAE abaixo.',
         seedTable: {
           origin: obs.origin || NOT_VERIFIED_PORTAL,
           environment: obs.environment || NOT_VERIFIED_PORTAL,
-          shapeContour: obs.shapeContour || 'Não verificado no banco principal',
-          proportion: obs.proportion || 'Não verificado no banco principal',
+          shapeContour:
+            obs.shapeContour || extracted.shapeContour || 'Não verificado no banco principal',
+          proportion:
+            obs.proportion || extracted.proportionScale || 'Não verificado no banco principal',
           thicknessAngle: obs.thicknessAngle || 'Não verificado no banco principal',
-          color: obs.color || 'Não verificado no banco principal',
-          glossTexture: obs.glossTexture || 'Não verificado no banco principal',
-          associatedStructures: obs.associatedStructures || analyzedPartText,
+          color: obs.color || extracted.colorPattern || 'Não verificado no banco principal',
+          glossTexture:
+            obs.glossTexture || extracted.tegumentTexture || 'Não verificado no banco principal',
+          associatedStructures:
+            obs.associatedStructures || extracted.fabaceaeStructures || analyzedPartText,
         },
         fabaceaeFallback,
-        notPlantReason: parsed.pdfEvidence || '',
+        notPlantReason: finalJustification,
         foundInArboretum: false,
         expandedToHerbaria: true,
         matchedCatalogId: '',
@@ -1590,86 +1801,41 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute a triagem direta pelos 6 traços
       return;
     }
 
-    // Hydrate confirmed seed match deterministically from official verified main-bank profile & plates
-    const matchedProfile = mainBankProfiles.find(
-      (p) =>
-        p.scientificName.toLowerCase() === String(parsed.verificationResult).trim().toLowerCase()
-    );
-
-    const normalized = matchedProfile
-      ? {
-          isMatchedSeed: true,
-          isPlantMaterial: true,
-          verificationResult: matchedProfile.scientificName,
-          catalogStatus: 'Catalogado',
-          analyzedPart: parsed.analyzedPart || 'Semente',
-          confidence: parsed.confidence || 'Alta',
-          pdfEvidence: parsed.pdfEvidence,
-          limitations: parsed.limitations || 'Nenhuma limitação relevante.',
-          foundInArboretum: true,
-          expandedToHerbaria: false,
-          matchedCatalogId: parsed.matchedCatalogId || '',
-          databaseSource: `${matchedProfile.pdfFile} · Programa Arboretum / Banco Exclusivo de PDFs`,
-          materialType: parsed.analyzedPart || 'Semente',
-          scientificName: matchedProfile.scientificName,
-          popularName: matchedProfile.popularName,
-          family: matchedProfile.family,
-          genus: matchedProfile.genus,
-          plantType: matchedProfile.plantType,
-          origin: matchedProfile.origin,
-          environment: matchedProfile.environment,
-          reproduction: matchedProfile.reproduction,
-          height: matchedProfile.height,
-          leaves: matchedProfile.leaves,
-          flowers: matchedProfile.flowers,
-          flowering: matchedProfile.flowering,
-          fruits: matchedProfile.fruits,
-          seeds: matchedProfile.seeds,
-          seedTable: matchedProfile.seedTable,
-          summary: parsed.pdfEvidence,
-          referenceImages: matchedProfile.plates.map((pl) => pl.url),
-        }
-      : {
-          isMatchedSeed: true,
-          isPlantMaterial: true,
-          verificationResult: String(parsed.verificationResult).trim(),
-          catalogStatus: 'Catalogado',
-          analyzedPart: parsed.analyzedPart || 'Semente',
-          confidence: parsed.confidence || 'Alta',
-          pdfEvidence: parsed.pdfEvidence,
-          limitations: parsed.limitations || 'Nenhuma limitação relevante.',
-          foundInArboretum: true,
-          expandedToHerbaria: false,
-          matchedCatalogId: parsed.matchedCatalogId || '',
-          databaseSource: 'Banco Exclusivo de PDFs de Referência',
-          materialType: parsed.analyzedPart || 'Semente',
-          scientificName: String(parsed.verificationResult).trim(),
-          popularName: NOT_AVAILABLE,
-          family: NOT_AVAILABLE,
-          genus: NOT_AVAILABLE,
-          plantType: NOT_AVAILABLE,
-          origin: NOT_AVAILABLE,
-          environment: NOT_AVAILABLE,
-          reproduction: NOT_AVAILABLE,
-          height: NOT_AVAILABLE,
-          leaves: NOT_AVAILABLE,
-          flowers: NOT_AVAILABLE,
-          flowering: NOT_AVAILABLE,
-          fruits: NOT_AVAILABLE,
-          seeds: parsed.pdfEvidence || NOT_AVAILABLE,
-          seedTable: {
-            origin: NOT_AVAILABLE,
-            environment: NOT_AVAILABLE,
-            shapeContour: parsed.pdfEvidence || NOT_AVAILABLE,
-            proportion: NOT_AVAILABLE,
-            thicknessAngle: NOT_AVAILABLE,
-            color: NOT_AVAILABLE,
-            glossTexture: NOT_AVAILABLE,
-            associatedStructures: NOT_AVAILABLE,
-          },
-          summary: parsed.pdfEvidence || NOT_AVAILABLE,
-          referenceImages: [],
-        };
+    const normalized = {
+      isMatchedSeed: true,
+      isPlantMaterial: true,
+      verificationResult: matchedProfile.scientificName,
+      catalogStatus: 'Catalogado',
+      analyzedPart: parsed.analyzedPart || 'Semente',
+      confidence: confidenceText || 'Alta',
+      imageQuality: imageQualityText || 'Adequada para análise morfológica.',
+      morphologicalJustification,
+      differentialComparison: differentialComparison || matchedProfile.differentialDiagnosis,
+      pdfEvidence: parsed.pdfEvidence || morphologicalJustification,
+      limitations: parsed.limitations || 'Nenhuma limitação relevante.',
+      foundInArboretum: true,
+      expandedToHerbaria: false,
+      matchedCatalogId: parsed.matchedCatalogId || '',
+      databaseSource: `${matchedProfile.pdfFile} · Programa Arboretum / Banco Exclusivo de PDFs`,
+      materialType: parsed.analyzedPart || 'Semente',
+      scientificName: matchedProfile.scientificName,
+      popularName: matchedProfile.popularName,
+      family: matchedProfile.family,
+      genus: matchedProfile.genus,
+      plantType: matchedProfile.plantType,
+      origin: matchedProfile.origin,
+      environment: matchedProfile.environment,
+      reproduction: matchedProfile.reproduction,
+      height: matchedProfile.height,
+      leaves: matchedProfile.leaves,
+      flowers: matchedProfile.flowers,
+      flowering: matchedProfile.flowering,
+      fruits: matchedProfile.fruits,
+      seeds: matchedProfile.seeds,
+      seedTable: matchedProfile.seedTable,
+      summary: morphologicalJustification || parsed.pdfEvidence,
+      referenceImages: matchedProfile.plates.map((pl) => pl.url),
+    };
 
     res.json(normalized);
   } catch (err: unknown) {

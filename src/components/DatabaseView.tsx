@@ -194,14 +194,27 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const filteredOfficialSpecies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return speciesList;
+    const stripAccents = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    const qPlain = stripAccents(q);
+    const normalizedQ = qPlain
+      .replace(/enchinata/g, 'echinata')
+      .replace(/macrolobrum/g, 'macrolobium')
+      .replace(/talifolium/g, 'latifolium');
     return speciesList.filter(
       (sp) =>
-        sp.scientificName.toLowerCase().includes(q) ||
-        sp.popularName.toLowerCase().includes(q) ||
-        sp.family.toLowerCase().includes(q) ||
-        sp.origin.toLowerCase().includes(q) ||
-        sp.environment.toLowerCase().includes(q) ||
-        sp.seeds.toLowerCase().includes(q)
+        stripAccents(sp.scientificName).includes(qPlain) ||
+        stripAccents(sp.scientificName).includes(normalizedQ) ||
+        (sp.searchAliases || []).some((alias) => stripAccents(alias).includes(qPlain)) ||
+        stripAccents(sp.popularName).includes(qPlain) ||
+        stripAccents(sp.family).includes(qPlain) ||
+        stripAccents(sp.origin).includes(qPlain) ||
+        stripAccents(sp.environment).includes(qPlain) ||
+        stripAccents(sp.seeds).includes(qPlain) ||
+        sp.authorizedSources.some((src) => stripAccents(src).includes(qPlain))
     );
   }, [speciesList, searchQuery]);
 

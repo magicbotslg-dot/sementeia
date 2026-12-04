@@ -36,6 +36,9 @@ export interface SpeciesRecord {
   catalogStatus?: 'Catalogado' | 'Não catalogado';
   analyzedPart?: string;
   confidence?: string;
+  imageQuality?: string;
+  morphologicalJustification?: string;
+  differentialComparison?: string;
   pdfEvidence?: string;
   limitations?: string;
   seedTable?: SeedCharacteristicsTable;
@@ -128,6 +131,9 @@ export interface VerificationFailureReport {
   catalogStatus: 'Não catalogado';
   analyzedPart: string;
   confidence: string;
+  imageQuality?: string;
+  morphologicalJustification?: string;
+  differentialComparison?: string;
   pdfEvidence: string;
   limitations: string;
   seedTable?: SeedCharacteristicsTable;
@@ -142,6 +148,9 @@ export interface IdentifyApiResponse {
   catalogStatus: 'Catalogado' | 'Não catalogado';
   analyzedPart: string;
   confidence: string;
+  imageQuality?: string;
+  morphologicalJustification?: string;
+  differentialComparison?: string;
   pdfEvidence: string;
   limitations: string;
   seedTable?: SeedCharacteristicsTable;
@@ -180,7 +189,9 @@ export interface DatabasePlateItem {
 export interface DatabaseSpeciesItem {
   id: string;
   pdfFile: string;
+  additionalPdfFiles?: string[];
   scientificName: string;
+  searchAliases?: string[];
   popularName: string;
   family: string;
   genus: string;

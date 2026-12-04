@@ -37,13 +37,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const filteredSpecies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
+    const stripAccents = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    const qPlain = stripAccents(q);
+    const normalizedQ = qPlain
+      .replace(/enchinata/g, 'echinata')
+      .replace(/macrolobrum/g, 'macrolobium')
+      .replace(/talifolium/g, 'latifolium')
+      .replace(/comerenba/g, 'comumba');
     return catalog.filter(
       (item) =>
-        item.popularName.toLowerCase().includes(q) ||
-        item.scientificName.toLowerCase().includes(q) ||
-        item.family.toLowerCase().includes(q) ||
-        item.genus.toLowerCase().includes(q) ||
-        item.databaseSource.toLowerCase().includes(q)
+        stripAccents(item.popularName).includes(qPlain) ||
+        stripAccents(item.popularName).includes(normalizedQ) ||
+        stripAccents(item.scientificName).includes(qPlain) ||
+        stripAccents(item.scientificName).includes(normalizedQ) ||
+        stripAccents(item.family).includes(qPlain) ||
+        stripAccents(item.genus).includes(qPlain) ||
+        stripAccents(item.databaseSource).includes(qPlain)
     );
   }, [catalog, searchQuery]);
 

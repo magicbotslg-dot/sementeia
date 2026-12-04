@@ -23,6 +23,7 @@ export interface ReferenceSpeciesProfile {
   pdfFile: string;
   additionalPdfFiles?: string[];
   scientificName: string;
+  searchAliases?: string[];
   popularName: string;
   family: string;
   genus: string;
@@ -55,8 +56,12 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
   {
     id: 'paubrasilia-echinata',
     pdfFile: 'Paubrasilia_echinata.pdf',
-    additionalPdfFiles: ['Paubrasilia_echinata_Amostras_L4463_L4336.pdf'],
+    additionalPdfFiles: [
+      'Paubrasilia_echinata_Amostras_L4463_L4336.pdf',
+      'Paubrasilia_enchinata_pau_brasil.pdf',
+    ],
     scientificName: 'Paubrasilia echinata',
+    searchAliases: ['Paubrasilia enchinata'],
     popularName: 'Pau-brasil',
     family: 'Fabaceae',
     genus: 'Paubrasilia',
@@ -95,19 +100,20 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       associatedStructures:
         'Vagem achatada com acúleos/espículos (verde imatura ou seca marrom), valvas abertas expondo sementes, ramos foliares bipinados com folíolos pequenos, flores amarelas com mancha vinho, casca com acúleos e indivíduo arbóreo em campo (amostras L.4463 e L.4336).',
     },
-    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo Catálogo de Imagens — Amostras L.4463 e L.4336): sementes registradas em papel quadriculado azul (escala direta), em lotes sobre fundo preto, associadas a valvas abertas com acúleos e em registros complementares de campo.
+    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo "Paubrasilia enchinata — pau-brasil.pdf" com 3 páginas em vista superior sobre folha A4 branca e o Catálogo de Imagens — Amostras L.4463 e L.4336): sementes registradas em vista superior sobre folha A4 branca/lisa (13 pranchas oficiais incluindo close-ups macro), em papel quadriculado azul (escala direta), em lotes sobre fundo preto, associadas a valvas abertas com acúleos e em registros complementares de campo.
 - Formato geral (vista frontal/plana): Achatado a discretamente convexo, contorno oval-arredondado a suborbicular ou levemente cordiforme/assimétrico, mais largo na porção mediana/superior e com pequena projeção ou bico discreto em uma extremidade (ponto de inserção).
 - Escala e proporção (papel quadriculado azul — L.4463 e L.4336): Sementes com cerca de 1,1 a 1,5 cm (aprox. 1,1 a 1,5 quadrado grande), largas e compactas.
 - Perfil/espessura: Bastante achatado (lenticular/discoidal comprimido) em relação ao diâmetro, com bordas arredondadas e suaves.
-- Variação de ângulo, fundo e lote: Em papel quadriculado azul evidencia contorno discoide e escala; em fundo preto (lotes ou junto a valvas abertas com acúleos) mostra sobreposição de unidades achatadas com ampla variação tonal natural (castanho-claro/bege, alaranjado/ocre, marrom-avermelhado a castanho-escuro); em pequeno grupo sobre folha A4 branca preserva o contorno discoide/suborbicular e o bico de inserção.
+- Variação de ângulo, fundo e lote: Em folha A4 branca/lisa (vista superior e macro — Paubrasilia enchinata — pau-brasil.pdf) destaca-se nitidamente o contorno oval-suborbicular/levemente assimétrico, o bico discreto na inserção do hilo, as bordas suaves e o tegumento marrom-escuro a enegrecido/arroxeado fosco a levemente acetinado com finas rugas/estrias; em papel quadriculado azul evidencia contorno discoide e escala; em fundo preto (lotes ou junto a valvas abertas com acúleos) mostra sobreposição de unidades achatadas com ampla variação tonal natural (castanho-claro/bege, alaranjado/ocre, marrom-avermelhado a castanho-escuro).
 - Coloração e variação ressecada/escura: Varia de verde-claro (imatura em valvas recém-abertas), bege-acinzentado, castanho-claro, ocre/castanho-avermelhado ou castanho-esverdeado até versão RESSECADA com coloração bem mais escura (marrom-escuro, castanho-enegrecido ou pardo-acinzentado escuro), mantendo o perfil achatado/lenticular, contorno oval-suborbicular a levemente assimétrico, bordas suaves, bico discreto de inserção e superfície fosca a levemente acetinada (frequentemente com finas rugas de ressecamento).`,
     otherPartsDifferentiation: `- Fruto/Vagem e Valvas Abertas (L.4463 e L.4336): Vagem achatada alongada/oblonga com ponta afunilada, densamente coberta por acúleos/espículos (verde quando imatura; marrom/escura quando seca); ao abrir revela duas valvas de interior claro/esverdeado contendo sementes achatadas.
 - Ramo/Folhas (L.4463 e L.4336): Folhas compostas bipinadas com numerosos folíolos pequenos, oblongos/retangulares-arredondados alinhados em pares, frequentemente fotografadas junto aos frutos com acúleos e sementes.
 - Flor: Cacho de flores amarelas com mancha vermelha/vinho na pétala superior e botões ovoides esverdeados.
 - Casca/Tronco e Indivíduo Arbóreo em Campo (L.4463 e L.4336): Tronco acinzentado/pardo com acúleos cônicos/verrucosos e hábito arbóreo em campo; corte revela tecido esverdeado/claro.`,
     differentialDiagnosis:
-      'Considerar todo o espectro morfológico documentado nas amostras L.4463 e L.4336 e nas pranchas de referência: desde sementes verdes imaturas em valvas abertas com acúleos e sementes maduras castanho-claras/alaranjadas/avermelhadas em papel quadriculado ou fundo preto até a variação ressecada e escura (marrom-escura/enegrecida com finas rugas), sempre mantendo o contorno oval-arredondado/suborbicular achatado e o bico de inserção. Não confundir com sementes alongadas e estreitas (Melanoxylon brauna), sementes ovoides muito espessas e túrgidas (Enterolobium contortisiliquum / E. glaziovii) nem com sementes muito maiores/encorpadas com endocarpo alado (Schizolobium parahyba).',
+      'Considerar todo o espectro morfológico documentado em "Paubrasilia enchinata — pau-brasil.pdf" (vista superior sobre folha A4 branca), nas amostras L.4463 e L.4336 e nas demais pranchas de referência: desde sementes verdes imaturas em valvas abertas com acúleos e sementes maduras castanho-claras/alaranjadas/avermelhadas em papel quadriculado ou fundo preto até a variação ressecada e escura (marrom-escura/enegrecida com finas rugas sobre folha A4 branca), sempre mantendo o contorno oval-arredondado/suborbicular achatado e o bico de inserção. Não confundir com sementes alongadas e estreitas (Melanoxylon brauna), sementes reniformes estreitas com reentrância hilar lateral (Dalbergia nigra), sementes ovoides muito espessas e túrgidas com pleurograma (Enterolobium contortisiliquum / E. glaziovii) nem com sementes muito maiores/encorpadas com endocarpo alado (Schizolobium parahyba).',
     authorizedSources: [
+      'Paubrasilia enchinata — pau-brasil.pdf (3 páginas · sementes em vista superior sobre fundo claro/A4 — Base prioritária local)',
       'Catálogo de Imagens — Amostras L.4463 e L.4336 (Paubrasilia_echinata_Amostras_L4463_L4336.pdf — Base prioritária local)',
       'Paubrasilia_echinata.pdf (Banco primário de PDFs do projeto)',
       'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
@@ -115,6 +121,122 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       'Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do)',
     ],
     plates: [
+      {
+        part: 'Semente (grade azul · sementes inteiras e cotilédones)',
+        caption:
+          'Sementes inteiras e cotilédones amarelados em papel quadriculado azul — Paubrasilia echinata (capa oficial)',
+        url: '/assets/aistudio/image_15ace46b.png',
+        filePath: 'public/assets/aistudio/image_15ace46b.png',
+        visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_semente_grade.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · folha A4 branca · pág. 1 / foto 2)',
+        caption:
+          'Sementes de pau-brasil em vista superior sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 1)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
+        visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_a4_enchinata_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (close-up superior · folha A4 branca · pág. 2 / foto 1)',
+        caption:
+          'Close-up superior de sementes em folha A4 branca evidenciando contorno oval-suborbicular e bico de inserção — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 2)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
+        visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_a4_enchinata_05.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (macro superior · folha A4 branca · pág. 3 / foto 4)',
+        caption:
+          'Detalhe macro em fundo claro/A4 destacando tegumento marrom-escuro fosco/finamente rugoso, bordas suaves e bico hilar — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 3)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_12.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_12.jpg',
+        visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_a4_enchinata_12.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (alinhamento vertical · folha A4 branca · pág. 1 / foto 1)',
+        caption:
+          'Quatro sementes alinhadas em vista superior sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 1)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_01.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_01.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (vista superior ampla · folha A4 branca · pág. 1 / foto 3)',
+        caption:
+          'Sementes espaçadas em vista superior sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 1)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_03.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_03.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (vista superior · folha A4 branca · pág. 1 / foto 4)',
+        caption:
+          'Sementes distribuídas sobre folha A4 branca evidenciando silhueta achatada — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 1)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_04.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_04.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (arranjo 2×2 · folha A4 branca · pág. 2 / foto 2)',
+        caption:
+          'Quatro sementes em arranjo 2×2 sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 2)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_06.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_06.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (agrupamento central · folha A4 branca · pág. 2 / foto 3)',
+        caption:
+          'Sementes agrupadas ao centro em folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 2)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_07.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_07.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (arranjo em arco · folha A4 branca · pág. 2 / foto 4)',
+        caption:
+          'Quatro sementes em arco sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 2)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_08.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_08.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (vista superior · folha A4 branca · pág. 3 / foto 1)',
+        caption:
+          'Sementes espalhadas sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 3)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_09.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_09.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (alinhamento horizontal · folha A4 branca · pág. 3 / foto 2)',
+        caption:
+          'Quatro sementes alinhadas horizontalmente sobre folha A4 branca — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 3)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_10.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_10.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (macro horizontal · fundo claro/A4 · pág. 3 / foto 3)',
+        caption:
+          'Detalhe macro em fundo claro/A4 mostrando estrias finas e contorno oval-suborbicular — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 3)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_11.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_11.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (macro superior · fundo claro/A4 · pág. 3 / foto 5)',
+        caption:
+          'Close-up superior em fundo claro/A4 evidenciando tegumento escuro fosco e ápice pontiagudo discreto — Paubrasilia echinata (Paubrasilia enchinata — pau-brasil.pdf · pág. 3)',
+        url: '/assets/reference/paubrasilia_echinata/a4_enchinata_13.jpg',
+        filePath: 'public/assets/reference/paubrasilia_echinata/a4_enchinata_13.jpg',
+        sendToVision: false,
+      },
       {
         part: 'Semente (papel quadriculado · Amostras L.4463 / L.4336)',
         caption:
@@ -273,14 +395,6 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         url: '/assets/reference/paubrasilia_echinata/semente_lote.jpg',
         filePath: 'public/assets/reference/paubrasilia_echinata/semente_lote.jpg',
         visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_semente_lote.jpg',
-        sendToVision: true,
-      },
-      {
-        part: 'Semente (grade / variações de maturação)',
-        caption: 'Sementes em grade — Paubrasilia echinata (PDF p. 12 / DSC_0490.JPG)',
-        url: '/assets/reference/paubrasilia_echinata/semente_grade.jpg',
-        filePath: 'public/assets/reference/paubrasilia_echinata/semente_grade.jpg',
-        visionFilePath: 'public/assets/reference/paubrasilia_echinata/vision_semente_grade.jpg',
         sendToVision: true,
       },
       {
@@ -591,8 +705,12 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
   {
     id: 'enterolobium-glaziovii',
     pdfFile: 'Enterolobium_glaziovii.pdf',
-    additionalPdfFiles: ['Enterolobium_glaziovii_Amostras_L4341_L4760.pdf'],
+    additionalPdfFiles: [
+      'Enterolobium_glaziovii_Amostras_L4341_L4760.pdf',
+      'Enterolobium_glaziovii_Orelha_de_macaco.pdf',
+    ],
     scientificName: 'Enterolobium glaziovii',
+    searchAliases: ['Orelha de macaco'],
     popularName: 'Orelha-de-macaco / Orelha-de-mararo',
     family: 'Fabaceae',
     genus: 'Enterolobium',
@@ -610,35 +728,36 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     fruits:
       'Fruto lenhoso espesso, recurvado/reniforme (em forma de orelha/rim fechado): verde-claro com manchas acastanhadas quando imaturo (preso ao ramo bipinado) e escuro (marrom-enegrecido a castanho-arroxeado) quando maduro/seco, com superfície externa fortemente tuberculada/verrucosa e profundamente rugosa (documentado em papel quadriculado e fundo escuro nas amostras L.4341 / L.4760).',
     seeds:
-      'Oval-oblonga a estreito-elíptica ou levemente obovada, visivelmente menor e mais estreita que Enterolobium contortisiliquum (~0,9 a 1,2 cm em papel quadriculado — amostras L.4341, L.4760 e L.4866), de contorno regular e extremidades arredondadas (uma ocasionalmente levemente mais afilada); perfil túrgido/abaulado e espesso em proporção ao tamanho reduzido (nunca achatada como moeda); tegumento liso e fortemente lustroso/brilhante variando do caramelo/âmbar-alaranjado vivo (amostra L.4341) ao castanho-claro, marrom-amarelado, ocre, mel/dourado-amarronzado ou oliva-acinzentado (amostra L.4760 em grade e lote em fundo preto), frequentemente com linha/pleurograma ovalado nítido na face lateral.',
+      'Oval-oblonga a estreito-elíptica ou levemente obovada, visivelmente menor e mais estreita que Enterolobium contortisiliquum (~0,9 a 1,2 cm em papel quadriculado — amostras L.4341, L.4760 e L.4866, além das fotos em fundo claro/A4 de "Enterolobium glaziovii — Orelha de macaco.pdf"), de contorno regular e extremidades arredondadas (uma ocasionalmente levemente mais afilada); perfil túrgido/abaulado e espesso em proporção ao tamanho reduzido (nunca achatada como moeda); tegumento liso e fortemente lustroso/brilhante variando do caramelo/âmbar-alaranjado vivo (amostra L.4341) ao castanho-amarelado, castanho-claro, ocre, mel/dourado-amarronzado, castanho-escuro ou oliva-acinzentado (amostra L.4760 e registros sobre folha branca), frequentemente com linha/pleurograma ovalado nítido na face lateral.',
     bark: 'Não consta nos PDFs de referência',
     seedTable: {
       origin:
         'Nativa e endêmica do Brasil (BA, ES, MG, RJ — Reflora / Flora e Funga do Brasil, JBRJ).',
       environment: 'Mata Atlântica — Floresta Ombrófila (Reflora / JBRJ).',
       shapeContour:
-        'Oval-oblongo a estreito-elíptico ou levemente obovado, contorno regular com extremidades arredondadas (uma ocasionalmente mais afilada — evidenciado nas amostras L.4341 e L.4760).',
+        'Oval-oblongo a estreito-elíptico ou levemente obovado, contorno regular com extremidades arredondadas (uma ocasionalmente mais afilada — evidenciado nas amostras L.4341, L.4760 e nas pranchas em folha branca/A4).',
       proportion:
         'Porte visivelmente menor e mais estreito que Enterolobium contortisiliquum (~0,9 a 1,2 cm, cerca de 1 quadrado grande no papel milimetrado azul — amostras L.4341 e L.4760).',
       thicknessAngle:
-        'Túrgida/abaulada e espessa em proporção ao porte reduzido (pequeno grão ovalado/cilíndrico-comprimido, nunca achatada como moeda), uniforme em grade ou em pilha densa sobre fundo preto.',
+        'Túrgida/abaulada e espessa em proporção ao porte reduzido (pequeno grão ovalado/cilíndrico-comprimido, nunca achatada como moeda), uniforme sobre folha branca/A4, em grade ou em pilha densa sobre fundo preto.',
       color:
-        'Âmbar-alaranjado/caramelo-dourado vivo (amostra L.4341), castanho-claro, marrom-amarelado, ocre ou mel/dourado-amarronzado (ocasionalmente com centro acinzentado/oliva na amostra L.4760), com pleurograma ovalado nítido na face lateral.',
+        'Âmbar-alaranjado/caramelo-dourado vivo (amostra L.4341), castanho-amarelado, castanho-claro, castanho-escuro, ocre ou mel/dourado-amarronzado (ocasionalmente com centro acinzentado/oliva na amostra L.4760), com pleurograma ovalado nítido na face lateral.',
       glossTexture: 'Tegumento muito liso e fortemente lustroso/brilhante.',
       associatedStructures:
         'Fruto lenhoso recurvado/reniforme (verde imaturo com manchas pardas no ramo; marrom-arroxeado/escuro e fortemente tuberculado/rugoso quando seco em papel quadriculado) e folhas bipinadas plumosas com numerosos folíolos lineares (amostras L.4341 e L.4760).',
     },
-    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo Registro Fotográfico de Amostras — Enterolobium glaziovii · Amostras L.4341 e L.4760): sementes em grade 4×4 sobre papel quadriculado azul (L.4341 em tom âmbar-alaranjado/caramelo vivo; L.4760 em tom ocre/castanho-claro/oliva), lote denso em fundo preto (L.4760) e registros complementares de fruto maduro, fruto verde imaturo e ramo foliar.
+    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo "Enterolobium glaziovii — Orelha de macaco.pdf" com 4 fotos em vista superior sobre fundo claro/folha branca A4 e o Registro Fotográfico de Amostras — Amostras L.4341 e L.4760): sementes em vista superior sobre folha branca/A4 (4 pranchas oficiais mostrando sementes castanho-amareladas a castanho-escuras brilhantes com pleurograma), em grade 4×4 sobre papel quadriculado azul (L.4341 em tom âmbar-alaranjado/caramelo vivo; L.4760 em tom ocre/castanho-claro/oliva), lote denso em fundo preto (L.4760) e registros complementares de fruto maduro, fruto verde imaturo e ramo foliar.
 - Formato geral (vista frontal/plana): Oval-oblongo a estreito-elíptico ou levemente obovado, visivelmente menor e mais estreito que as sementes de Enterolobium contortisiliquum, com contorno regular e extremidades arredondadas (uma delas ocasionalmente levemente mais afilada).
 - Escala e proporção (especialmente em papel milimetrado azul — L.4341 e L.4760): Porte visivelmente reduzido e estreito (aprox. 0,9 a 1,2 cm, ocupando cerca de 1 quadrado grande do papel milimetrado azul).
 - Perfil/espessura: Túrgido/abaulado e espesso em proporção ao seu tamanho reduzido (pequeno grão ovalado/cilíndrico-comprimido, nunca achatado como moeda).
-- Variação de ângulo, fundo e lote: De cima em grade exibe formato oval-alongado compacto; em pilha densa no fundo preto (L.4760) mantém aspecto de grãos pequenos, cheinhos, lustrosos e uniformes em tons mel/castanho-claro/oliva.
-- Coloração e superfície: Tegumento muito liso e fortemente lustroso/brilhante, abrangendo desde tons vivos de caramelo/âmbar-alaranjado (L.4341) até castanho-claro, marrom-amarelado, ocre ou mel/dourado-amarronzado com centro mais acinzentado/esverdeado-oliva (L.4760 e L.4866), frequentemente com linha/pleurograma ovalado nítido na face lateral.`,
+- Variação de ângulo, fundo e lote: Sobre folha branca/A4 ("Enterolobium glaziovii — Orelha de macaco.pdf") evidencia nitidamente a silhueta oval-oblonga compacta, o brilho do tegumento, o pleurograma ovalado central e tons castanho-amarelados a escuros; de cima em grade exibe formato oval-alongado compacto; em pilha densa no fundo preto (L.4760) mantém aspecto de grãos pequenos, cheinhos, lustrosos e uniformes.
+- Coloração e superfície: Tegumento muito liso e fortemente lustroso/brilhante, abrangendo desde tons vivos de caramelo/âmbar-alaranjado (L.4341) até castanho-amarelado, castanho-claro, ocre, mel/dourado-amarronzado ou castanho-escuro com centro acinzentado/oliva (L.4760, L.4866 e pranchas A4), frequentemente com linha/pleurograma ovalado nítido na face lateral.`,
     otherPartsDifferentiation: `- Fruto / Vagem (L.4341 / L.4760 e PDF principal): Fruto lenhoso espesso, recurvado/reniforme (em forma de orelha/rim fechado): verde-claro com manchas pardas quando imaturo no ramo, tornando-se escuro (marrom-enegrecido a castanho-arroxeado) com superfície fortemente tuberculada/verrucosa e profundamente rugosa quando seco.
 - Ramo e Folhas (L.4341 / L.4760): Folhas bipinadas com pinas longas e folíolos muito numerosos, lineares, estreitos e paralelos (aspecto plumoso/delicado), inseridos em ramos acinzentados/pardos.`,
     differentialDiagnosis:
-      'Considerar as variações documentadas nas amostras L.4341 (sementes caramelo/âmbar-alaranjado vivo em papel quadriculado) e L.4760 (sementes ocre/castanho-claro/oliva em papel quadriculado e fundo preto), além da amostra L.4866. Diferencia-se diretamente de Enterolobium contortisiliquum pelo porte visivelmente menor e mais estreito (~1 quadrado grande no papel milimetrado azul, contra ~1,5 em E. contortisiliquum), pela coloração mais clara/âmbar-mel e superfície fortemente lustrosa das sementes com pleurograma ovalado nítido, além do fruto fortemente tuberculado/verrucoso e profundamente rugoso. Também contrastar claramente com sementes discoides achatadas (Paubrasilia echinata), sementes estreitas/alongadas castanho-escuras com rugas/estrias finas (Melanoxylon brauna) e sementes grandes/encorpadas com endocarpo alado (Schizolobium parahyba).',
+      'Considerar as variações documentadas em "Enterolobium glaziovii — Orelha de macaco.pdf" (sementes castanho-amareladas/escuras lustrosas em folha branca/A4), nas amostras L.4341 (caramelo/âmbar-alaranjado vivo em papel quadriculado) e L.4760 (ocre/castanho-claro/oliva em papel quadriculado e fundo preto), além da amostra L.4866. Diferencia-se diretamente de Enterolobium contortisiliquum pelo porte visivelmente menor e mais estreito (~1 quadrado grande no papel milimetrado azul, contra ~1,5 em E. contortisiliquum), pela coloração mais clara/âmbar-mel e superfície fortemente lustrosa das sementes com pleurograma ovalado nítido, além do fruto fortemente tuberculado/verrucoso e profundamente rugoso. Também contrastar claramente com sementes discoides achatadas (Paubrasilia echinata), sementes estreitas/alongadas castanho-escuras com rugas/estrias finas (Melanoxylon brauna) e sementes grandes/encorpadas com endocarpo alado (Schizolobium parahyba).',
     authorizedSources: [
+      'Enterolobium glaziovii — Orelha de macaco.pdf (1 página · 4 fotos de sementes em vista superior sobre fundo claro/folha branca — Base prioritária local)',
       'Registro Fotográfico de Amostras — Enterolobium glaziovii (Enterolobium_glaziovii_Amostras_L4341_L4760.pdf — Amostras L.4341 e L.4760 · Base prioritária local)',
       'Enterolobium_glaziovii.pdf (Banco primário de PDFs do projeto)',
       'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
@@ -647,15 +766,50 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     ],
     plates: [
       {
-        part: 'Semente (papel quadriculado · Amostra L.4341)',
+        part: 'Semente (papel quadriculado azul · Amostra L.4341)',
         caption:
-          'Sementes em papel quadriculado (variação âmbar/caramelo) — Enterolobium glaziovii (Amostra L.4341 · Registro p. 3)',
-        url: '/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
-        filePath:
-          'public/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
+          'Sementes em papel quadriculado azul milimetrado (variação âmbar/caramelo) — Enterolobium glaziovii (capa oficial · Amostra L.4341)',
+        url: '/assets/aistudio/image_d109ce51.png',
+        filePath: 'public/assets/aistudio/image_d109ce51.png',
         visionFilePath:
           'public/assets/reference/enterolobium_glaziovii/vision_catalogo_L4341_sementes_quad.jpg',
         sendToVision: true,
+      },
+      {
+        part: 'Semente (close-up superior · folha branca/A4 · foto 3)',
+        caption:
+          'Close-up superior de sementes castanho-amareladas/escuras lustrosas com pleurograma ovalado sobre folha branca — Enterolobium glaziovii (Enterolobium glaziovii — Orelha de macaco.pdf · foto 3)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_a4_orelha_macaco_03.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · folha branca/A4 · foto 2)',
+        caption:
+          'Grupo de sementes em vista superior sobre folha A4 branca evidenciando porte compacto e tons caramelo/castanho — Enterolobium glaziovii (Enterolobium glaziovii — Orelha de macaco.pdf · foto 2)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_a4_orelha_macaco_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · folha branca/A4 · foto 1)',
+        caption:
+          'Sementes castanho-amareladas a escuras espaçadas sobre folha branca — Enterolobium glaziovii (Enterolobium glaziovii — Orelha de macaco.pdf · foto 1)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_01.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_01.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_a4_orelha_macaco_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior vertical · folha branca/A4 · foto 4)',
+        caption:
+          'Sementes distribuídas sobre folha branca em vista superior vertical — Enterolobium glaziovii (Enterolobium glaziovii — Orelha de macaco.pdf · foto 4)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_04.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_04.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_a4_orelha_macaco_04.jpg',
+        sendToVision: false,
       },
       {
         part: 'Semente (papel quadriculado · Amostra L.4760)',
@@ -809,8 +963,18 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
   {
     id: 'macrolobium-latifolium',
     pdfFile: 'Macrolobium_latifolium.pdf',
+    additionalPdfFiles: ['Macrolobrum_talifolium_Oleo_de_comerenba.pdf'],
     scientificName: 'Macrolobium latifolium',
-    popularName: 'Óleo-comumbá / Comumbá',
+    searchAliases: [
+      'Macrolobrum talifolium',
+      'Óleo de comerenbá',
+      'oleo de comerenba',
+      'óleo-comumbá',
+      'oleo-comumba',
+      'comumbá',
+      'comumba',
+    ],
+    popularName: 'Óleo-comumbá / Comumbá / Óleo de comerenbá',
     family: 'Fabaceae',
     genus: 'Macrolobium',
     plantType: 'Árvore (Fabaceae · subfamília Detarioideae)',
@@ -848,7 +1012,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       associatedStructures:
         'Frutos/vagens alongados e achatados, com extremidades levemente arredondadas ou assimétricas e curvatura discreta, de coloração amarelada, ocre ou amarelo-esverdeada/acastanhada nas partes secas e abertas, exibindo valvas e cavidades internas onde ficam alojadas as sementes; folhas compostas paripinadas unijugadas (1 par de folíolos grandes e coriáceos).',
     },
-    seedMorphologyGuide: `- Referências fotográficas padrão (Fabaceae · subfamília Detarioideae): pranchas em alta resolução com três sementes isoladas sobre fundo branco liso em vista superior (plano zenital), evidenciando o relevo do tegumento e a variação de contorno entre indivíduos do mesmo lote, além do Registro Fotográfico de Sementes e Frutos (Lote 4149 / Matriz 03-058 / 03-171) em malha quadriculada azul, fundo preto/escuro com sementes partidas ao meio e frutos/valvas abertas.
+    seedMorphologyGuide: `- Referências fotográficas padrão (Fabaceae · subfamília Detarioideae, incluindo "Macrolobrum talifolium — Óleo de comerenbá.pdf" com 3 fotos em vista superior sobre fundo branco/claro): pranchas em alta resolução com três sementes isoladas sobre fundo branco liso em vista superior (plano zenital), evidenciando o relevo rugoso/enrugado do tegumento e a variação de contorno entre indivíduos do mesmo lote, além do Registro Fotográfico de Sementes e Frutos (Lote 4149 / Matriz 03-058 / 03-171) em malha quadriculada azul, fundo preto/escuro com sementes partidas ao meio e frutos/valvas abertas.
 - Formato e contorno (vista superior / plano zenital): Sementes achatadas (comprimidas lateralmente), com contorno variando entre orbicular (arredondado), ovalado e sub-reniforme/oblongo no mesmo lote; quando partida ao meio, expõe cotilédones circulares/ovais de coloração amarelo-intensa a amarelo-viva.
 - Tegumento (casca) — TRAÇO DIAGNÓSTICO PRINCIPAL: Textura coriácea a sublenhosa, fortemente rugosa, sulcada e enrugada de forma irregular por toda a superfície (sulcos e nervuras profundas/reticuladas), apresentando bordas ligeiramente espessadas e lisas; ausência total de pleurograma.
 - Escala e proporção: Semente grande e larga (~2,0 a 3,5 cm de comprimento por ~1,8 a 3,0 cm de largura), ocupando ~2 a 3,5 quadrados grandes na malha azul — significativamente maior e mais achatada que Paubrasilia echinata.
@@ -859,6 +1023,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     differentialDiagnosis:
       'Avaliar ponto a ponto contorno (orbicular, ovalado ou sub-reniforme/oblongo), achatamento (compressão lateral com bordas ligeiramente espessadas e lisas), coloração (marrom-escura a castanho-avermelhada opaca) e, principalmente, o padrão de rugosidade coriácea a sublenhosa fortemente sulcada e enrugada de forma irregular por toda a superfície (sem pleurograma). Diferencia-se claramente de Paubrasilia echinata (menor ~1,1–1,5 cm, superfície quase lisa ou apenas com finas rugas superficiais de ressecamento e pequeno bico de inserção), de Schizolobium parahyba (mais espessa/encorpada e lisa, sem rugosidade profunda irregular e associada a endocarpo alado), de Melanoxylon brauna (mais estreita/alongada e acetinada) e de Enterolobium spp. (muito menores, espessas/túrgidas e lisas/lustrosas com pleurograma).',
     authorizedSources: [
+      'Macrolobrum talifolium — Óleo de comerenbá.pdf (1 página · 3 fotos de sementes escuras rugosas/enrugadas em vista superior sobre fundo branco/claro — Base prioritária local)',
       'Pranchas Zenitais de Referência Padrão — Macrolobium latifolium (Fabaceae · Detarioideae · Fundo branco liso)',
       'Registro Fotográfico de Sementes e Frutos — Macrolobium latifolium (Macrolobium_latifolium.pdf — Lote 4149 / Matriz 03-058 · Base prioritária local)',
       'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
@@ -866,6 +1031,33 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       'Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do)',
     ],
     plates: [
+      {
+        part: 'Semente (vista superior · fundo branco/claro · foto 2)',
+        caption:
+          'Três sementes escuras fortemente rugosas/enrugadas sobre fundo branco — Macrolobium latifolium (Macrolobrum talifolium — Óleo de comerenbá.pdf · foto 2)',
+        url: '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
+        visionFilePath: 'public/assets/reference/macrolobium_latifolium/vision_a4_oleo_comerenba_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · foto 3)',
+        caption:
+          'Close-up superior de sementes rugosas com bordas lisas espessadas sobre fundo branco — Macrolobium latifolium (Macrolobrum talifolium — Óleo de comerenbá.pdf · foto 3)',
+        url: '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
+        visionFilePath: 'public/assets/reference/macrolobium_latifolium/vision_a4_oleo_comerenba_03.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · fundo branco/claro · foto 1)',
+        caption:
+          'Três sementes isoladas (contornos orbicular, ovalado e sub-reniforme) sobre fundo branco — Macrolobium latifolium (Macrolobrum talifolium — Óleo de comerenbá.pdf · foto 1)',
+        url: '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_01.jpg',
+        filePath: 'public/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_01.jpg',
+        visionFilePath: 'public/assets/reference/macrolobium_latifolium/vision_a4_oleo_comerenba_01.jpg',
+        sendToVision: false,
+      },
       {
         part: 'Semente (vista frontal e lateral/perfil · malha azul)',
         caption:
@@ -1141,7 +1333,9 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
   {
     id: 'dalbergia-nigra',
     pdfFile: 'Dalbergia_nigra.pdf',
+    additionalPdfFiles: ['Dalbergia_nigra_jacaranda_da_bahia.pdf'],
     scientificName: 'Dalbergia nigra',
+    searchAliases: ['jacarandá da bahia', 'jacaranda da bahia'],
     popularName: 'Jacarandá-da-Bahia',
     family: 'Fabaceae',
     genus: 'Dalbergia',
@@ -1182,7 +1376,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       associatedStructures:
         'Frutos/vagens alongados, estreitos e achatados (samaróides/legumes indeiscentes), de coloração castanho-clara, acinzentada ou castanho-escura/avermelhada; ramos com folhas compostas de numerosos folíolos oblongos a elípticos e flores pequenas brancas/creme.',
     },
-    seedMorphologyGuide: `- Referências fotográficas oficiais (Dalbergia_nigra.pdf / todas-as-imagens-v3.pdf e pranchas em fundo branco/claro): sementes pequenas, achatadas e reniformes/curvas em vista superior sobre fundo branco/claro (evidenciando contorno reniforme, reentrância hilar, coloração castanho-escura a marrom-avermelhada e superfície lisa a levemente estriada/acetinada sem pleurograma), além de grades milimetradas sobre papel quadriculado azul (grades 5×5, 6×5, 5×6 e 4×4), lotes densos sobre fundo preto, frutos/vagens alongados achatados, ramos com flores pequenas brancas/creme e ramos frutíferos com folhas compostas de numerosos folíolos oblongos a elípticos.
+    seedMorphologyGuide: `- Referências fotográficas oficiais ("Dalbergia nigra — jacarandá da bahia.pdf" com 4 fotos de sementes escuras reniformes/curvadas em vista superior sobre fundo claro/folha branca, Dalbergia_nigra.pdf / todas-as-imagens-v3.pdf e pranchas em fundo branco/claro): sementes pequenas, achatadas e reniformes/curvas em vista superior sobre fundo branco/claro (evidenciando contorno reniforme, reentrância hilar lateral nítida, coloração castanho-escura a marrom-avermelhada/enegrecida e superfície lisa a levemente estriada/acetinada sem pleurograma), além de grades milimetradas sobre papel quadriculado azul (grades 5×5, 6×5, 5×6 e 4×4), lotes densos sobre fundo preto, frutos/vagens alongados achatados, ramos com flores pequenas brancas/creme e ramos frutíferos com folhas compostas de numerosos folíolos oblongos a elípticos.
 - Formato e contorno: Reniforme a oblongo-elíptico ou ovalado-achatado, com contorno liso a levemente ondulado/reentrante na região do hilo, extremidades arredondadas e curvatura discreta a moderada conforme a semente.
 - Escala e proporção: Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada azul e sobre fundo branco/claro.
 - Perfil/espessura: Achatada e comprimida lateralmente, com espessura reduzida e perfil fino quando observada de lado ou em grupo.
@@ -1193,6 +1387,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     differentialDiagnosis:
       'Diferencia-se claramente de Macrolobium latifolium (muito maior ~2,0–3,5 cm, orbicular/ovalada e com tegumento coriáceo profundamente sulcado/enrugado), de Paubrasilia echinata (lenticular/suborbicular mais larga com pequeno bico de inserção e vagens com acúleos), de Enterolobium contortisiliquum e E. glaziovii (túrgidas/abauladas, lisas/lustrosas e com pleurograma ovalado nítido), de Schizolobium parahyba (semente grande/encorpada associada a endocarpo alado em gota) e de Melanoxylon brauna (mais encorpada/alongada, acetinada/lustrosa com invólucro papiráceo alado, enquanto Dalbergia nigra possui sementes menores, mais finas/achatadas e reniformes/curvas junto a frutos samaróides planos alongados, folhas compostas de folíolos oblongos/elípticos e flores pequenas brancas/creme).',
     authorizedSources: [
+      'Dalbergia nigra — jacarandá da bahia.pdf (1 página · 4 fotos de sementes escuras reniformes/curvadas em vista superior sobre fundo claro/folha branca — Base prioritária local)',
       'Dalbergia_nigra.pdf (Registro fotográfico oficial de flores, ramos/folhas, frutos/vagens e sementes — Base prioritária local)',
       'Pranchas Zenitais de Sementes em Fundo Branco/Claro — Dalbergia nigra (Jacarandá-da-Bahia · Base prioritária local)',
       'Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO)',
@@ -1200,6 +1395,42 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       'Reflora / Flora e Funga do Brasil (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do)',
     ],
     plates: [
+      {
+        part: 'Semente (vista superior · folha branca/A4 · foto 1)',
+        caption:
+          'Sementes escuras reniformes/curvadas com reentrância hilar nítida sobre folha branca — Dalbergia nigra (Dalbergia nigra — jacarandá da bahia.pdf · foto 1)',
+        url: '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_01.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_01.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_a4_jacaranda_bahia_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior · folha branca/A4 · foto 2)',
+        caption:
+          'Sementes escuras reniformes/curvadas espaçadas sobre fundo claro/folha branca — Dalbergia nigra (Dalbergia nigra — jacarandá da bahia.pdf · foto 2)',
+        url: '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_02.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_02.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_a4_jacaranda_bahia_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (vista superior ampla · folha branca/A4 · foto 3)',
+        caption:
+          'Sementes pequenas reniformes em vista superior aberta sobre folha branca — Dalbergia nigra (Dalbergia nigra — jacarandá da bahia.pdf · foto 3)',
+        url: '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_03.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_03.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_a4_jacaranda_bahia_03.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (agrupamento central · folha branca/A4 · foto 4)',
+        caption:
+          'Grupo de sementes castanho-escuras/avermelhadas reniformes sobre folha A4 branca — Dalbergia nigra (Dalbergia nigra — jacarandá da bahia.pdf · foto 4)',
+        url: '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_04.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_04.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_a4_jacaranda_bahia_04.jpg',
+        sendToVision: false,
+      },
       {
         part: 'Semente (grade 5×5 sobre papel quadriculado azul)',
         caption:

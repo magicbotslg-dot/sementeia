@@ -249,9 +249,12 @@ export function addSpeciesToDatabase(
 
   const state = loadState(rootDir);
 
-  // Check if matches one of the built-in official species
+  // Check if matches one of the built-in official species (including registered spelling aliases)
+  const sciLower = sci.toLowerCase();
   const builtInMatch = REFERENCE_SPECIES_PROFILES.find(
-    (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
+    (p) =>
+      p.scientificName.toLowerCase() === sciLower ||
+      (p.searchAliases || []).some((alias) => alias.toLowerCase() === sciLower)
   );
   if (builtInMatch) {
     if (state.removedSpeciesIds.includes(builtInMatch.id)) {
