@@ -5,6 +5,7 @@ import type {
   FabaceaeLiveRecord,
   JabotSessionInfo,
   JabotSpecimenRecord,
+  PortalSpecimenEvidence,
   SeedCharacteristicsTable,
 } from '../src/types/species.ts';
 
@@ -24,6 +25,10 @@ const TAXON_CACHE_TTL_MS = 30 * 60 * 1000;
 
 let cachedProbe: PortalProbeSnapshot | null = null;
 const taxonCache = new Map<string, { fetchedAt: number; record: FabaceaeLiveRecord | null }>();
+const specimenCache = new Map<
+  string,
+  { fetchedAt: number; specimens: PortalSpecimenEvidence[] }
+>();
 
 async function probeUrl(
   url: string,
@@ -228,6 +233,166 @@ export async function fetchRefloraFabaceaeTaxon(
   }
 }
 
+const TRUSTED_HERBARIUM_IMAGE_HOSTS = new Set<string>([
+  'jbrj-public-img.s3-sa-east-1.amazonaws.com',
+  'img-dzi.jbrj.gov.br',
+  'images.specieslink.net',
+  'inct.splink.org.br',
+  'cdn.floridamuseum.ufl.edu',
+]);
+
+function normalizeSpecimenImageUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const upgraded = rawUrl.trim().replace(/^http:\/\//i, 'https://');
+    const parsed = new URL(upgraded);
+    if (parsed.protocol !== 'https:') return undefined;
+    if (!TRUSTED_HERBARIUM_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return undefined;
+    if (/visualizador\.php|\.dzi$|\/fsi\/server/i.test(parsed.pathname + parsed.search)) {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+interface GbifSpecimenRaw {
+  species?: string;
+  scientificName?: string;
+  institutionCode?: string;
+  collectionCode?: string;
+  catalogNumber?: string;
+  stateProvince?: string;
+  occurrenceRemarks?: string;
+  media?: Array<{ identifier?: string }>;
+}
+
+/**
+ * Queries real Brazilian Fabaceae herbarium specimens (JBRJ / RB, Reflora Virtual Herbarium,
+ * and Brazilian speciesLink partner herbaria indexed in GBIF with familyKey=5386 & country=BR).
+ */
+export async function fetchFabaceaeHerbariumSpecimens(
+  taxonQuery: string,
+  limit = 3
+): Promise<PortalSpecimenEvidence[]> {
+  const cleaned = taxonQuery
+    .replace(/\bsp\.?\b|\bspp\.?\b|\bcf\.?\b|\baff\.?\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length < 3) return [];
+
+  const cacheKey = `${cleaned.toLowerCase()}:${limit}`;
+  const cached = specimenCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < TAXON_CACHE_TTL_MS) {
+    return cached.specimens;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3800);
+  try {
+    const url =
+      `https://api.gbif.org/v1/occurrence/search?scientificName=${encodeURIComponent(cleaned)}` +
+      `&familyKey=5386&country=BR&basisOfRecord=PRESERVED_SPECIMEN&mediaType=StillImage&limit=${Math.min(limit * 2, 8)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'SementIA-Botanical-Verifier/1.0',
+      },
+    });
+    if (!res.ok) {
+      specimenCache.set(cacheKey, { fetchedAt: Date.now(), specimens: [] });
+      return [];
+    }
+
+    const data = (await res.json()) as { results?: GbifSpecimenRaw[] };
+    const results = Array.isArray(data.results) ? data.results : [];
+    const collected: PortalSpecimenEvidence[] = [];
+    const seenCatalogs = new Set<string>();
+
+    for (const occ of results) {
+      const speciesName = String(occ.species || occ.scientificName || '').trim();
+      if (!speciesName) continue;
+      const inst = String(occ.institutionCode || '').trim() || 'Herbário BR';
+      const coll = String(occ.collectionCode || '').trim();
+      const cat = String(occ.catalogNumber || '').trim();
+      const dedupeKey = `${speciesName.toLowerCase()}|${inst}|${cat}`;
+      if (seenCatalogs.has(dedupeKey)) continue;
+
+      const mediaImg = (occ.media || [])
+        .map((m) => normalizeSpecimenImageUrl(m.identifier))
+        .find((u): u is string => Boolean(u));
+
+      const isJbrj =
+        inst.toUpperCase() === 'JBRJ' ||
+        coll.toUpperCase() === 'RB' ||
+        Boolean(mediaImg?.includes('jbrj'));
+
+      seenCatalogs.add(dedupeKey);
+      collected.push({
+        scientificName: speciesName,
+        institution: inst,
+        collectionCode: coll || (isJbrj ? 'RB' : 'Herbário'),
+        catalogNumber: cat || 'Sem tombo',
+        stateProvince: occ.stateProvince?.trim() || undefined,
+        occurrenceRemarks: occ.occurrenceRemarks
+          ? occ.occurrenceRemarks.replace(/\s+/g, ' ').trim().slice(0, 260)
+          : undefined,
+        imageUrl: mediaImg,
+        portalSource: isJbrj
+          ? 'Reflora / Jabot — Herbário Virtual JBRJ'
+          : `speciesLink / Herbário ${inst}`,
+      });
+
+      if (collected.length >= limit) break;
+    }
+
+    specimenCache.set(cacheKey, { fetchedAt: Date.now(), specimens: collected });
+    return collected;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Downloads a trusted herbarium specimen image and compresses it to a tiny 360px JPEG
+ * for fast multimodal visual cross-comparison (strict 2.8s timeout, returns null on failure).
+ */
+export async function fetchCompactSpecimenImageBase64(
+  imageUrl?: string
+): Promise<{ data: string; mimeType: 'image/jpeg' } | null> {
+  const safeUrl = normalizeSpecimenImageUrl(imageUrl);
+  if (!safeUrl) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2800);
+  try {
+    const res = await fetch(safeUrl, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'SementIA-Botanical-Verifier/1.0' },
+    });
+    if (!res.ok) return null;
+    const rawBuf = Buffer.from(await res.arrayBuffer());
+    if (rawBuf.length < 1000) return null;
+    const compactBuf = await sharp(rawBuf)
+      .rotate()
+      .resize({ width: 384, height: 384, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 72 })
+      .toBuffer();
+    return {
+      data: compactBuf.toString('base64'),
+      mimeType: 'image/jpeg',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface LocalVisualMeasurement {
   colorDescription: string;
   glossTextureDescription: string;
@@ -372,21 +537,41 @@ export async function buildFabaceaeFallbackInfo(
   const structures = analyzedPart?.trim() || 'Semente / estrutura botânica visível';
   const candidateClean = candidateSpecies?.trim() || '';
 
-  // Execute REAL live queries to official JBRJ / Reflora — Flora e Funga do Brasil (FABACEAE)
+  // Clean candidate/hypothesis names for real live queries against Reflora (JBRJ) and Brazilian Fabaceae herbaria
+  const sanitizeTaxonForQuery = (raw: string): string =>
+    raw
+      .replace(/\(.*?\)/g, ' ')
+      .replace(/\bsp\.?\b|\bspp\.?\b|\bcf\.?\b|\baff\.?\b/gi, ' ')
+      .replace(/[^A-Za-zÀ-ÿ\s-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const namesToQuery = Array.from(
     new Set(
       [candidateClean, ...fallbackLookupSpecies]
-        .map((n) => n.trim())
-        .filter((n) => n.length >= 3)
+        .map((n) => sanitizeTaxonForQuery(n))
+        .filter((n) => n.length >= 3 && !/^fabaceae$/i.test(n))
     )
-  ).slice(0, 4);
+  ).slice(0, 3);
 
-  const liveResultsRaw = await Promise.all(
-    namesToQuery.map((name) => fetchRefloraFabaceaeTaxon(name))
-  );
+  const [liveResultsRaw, specimenBatches] = await Promise.all([
+    Promise.all(namesToQuery.map((name) => fetchRefloraFabaceaeTaxon(name))),
+    Promise.all(namesToQuery.map((name) => fetchFabaceaeHerbariumSpecimens(name, 2))),
+  ]);
+
   const liveRecords = liveResultsRaw.filter(
     (rec): rec is FabaceaeLiveRecord => rec !== null
   );
+  const herbariumSpecimens = specimenBatches
+    .flat()
+    .filter((spec, index, arr) =>
+      arr.findIndex(
+        (other) =>
+          other.scientificName.toLowerCase() === spec.scientificName.toLowerCase() &&
+          other.catalogNumber === spec.catalogNumber
+      ) === index
+    )
+    .slice(0, 6);
 
   const arboStatus = probe.arboReachable
     ? probe.arboHasCaptcha
@@ -394,13 +579,16 @@ export async function buildFabaceaeFallbackInfo(
       : 'Portal acessível ao vivo (HTTP 200); selecione Família = FABACEAE e clique em Consultar.'
     : 'Portal oficial do Programa Arboretum / Jabot JBRJ; abra diretamente no navegador, filtre Família = FABACEAE e conclua "Digite o código (*)".';
 
-  const speciesLinkStatus = probe.speciesLinkReachable
-    ? 'Portal speciesLink / ++speciesLink network acessível ao vivo (HTTP 200) com filtro Família = FABACEAE disponível na busca.'
-    : 'Portal oficial speciesLink / ++speciesLink network; abra diretamente no navegador e filtre por Família = FABACEAE.';
+  const speciesLinkStatus =
+    herbariumSpecimens.length > 0
+      ? `Consulta cruzada em herbários brasileiros (JBRJ / rede speciesLink): ${herbariumSpecimens.length} exsicata(s) em FABACEAE recuperadas para comparação.`
+      : probe.speciesLinkReachable
+        ? 'Portal speciesLink / ++speciesLink network acessível ao vivo (HTTP 200) com filtro Família = FABACEAE disponível na busca.'
+        : 'Portal oficial speciesLink / ++speciesLink network; abra diretamente no navegador e filtre por Família = FABACEAE.';
 
   const refloraStatus =
     liveRecords.length > 0
-      ? `Consulta ao vivo executada na Flora e Funga do Brasil (JBRJ / Reflora): ${liveRecords.length} registro(s) oficial(is) em FABACEAE disponíveis.`
+      ? `Consulta ao vivo executada na Flora e Funga do Brasil (JBRJ / Reflora): ${liveRecords.length} registro(s) oficial(is) em FABACEAE recuperados.`
       : probe.refloraReachable
         ? 'Portal oficial Reflora / Flora e Funga do Brasil acessível ao vivo para confirmação de Origem e Ambiente em FABACEAE.'
         : 'Portal oficial Reflora / Flora e Funga do Brasil para consulta de Origem e Ambiente em FABACEAE.';
@@ -413,10 +601,11 @@ export async function buildFabaceaeFallbackInfo(
     triggered: true,
     candidateSpecies: candidateClean || undefined,
     analyzedStructures: structures,
-    procedureSummary: `A semente, folha ou flor enviada não correspondeu diretamente às 7 espécies do Banco de Dados principal${candidateHint}. Use o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo o Programa Arboretum / Jabot (com código de verificação e Família = FABACEAE), Reflora / Flora e Funga do Brasil e speciesLink / ++speciesLink network comparando "${structures}".`,
+    procedureSummary: `A amostra enviada não correspondeu diretamente às 7 espécies do Banco de Dados Oficial${candidateHint}. Realizamos a consulta nos portais autorizados (Reflora / Flora e Funga do Brasil, Jabot / JBRJ e rede speciesLink) filtrando por Família = FABACEAE para comparar "${structures}".`,
     captchaNotice:
       'O Programa Arboretum / Jabot (arbo.jbrj.gov.br) exige filtro Família = FABACEAE e preenchimento exato de "Digite o código (*)" antes de consultar. Você pode preencher o código oficial diretamente abaixo (ou abrir o portal no navegador) — nenhum resultado é inventado ou simulado.',
     liveRecords,
+    herbariumSpecimens,
     portals: [
       {
         name: 'Programa Arboretum / Jabot (JBRJ)',

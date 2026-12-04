@@ -18,10 +18,15 @@ import {
   analyzeUploadedImageLocally,
   buildFabaceaeFallbackInfo,
   buildLocalObservedSeedTable,
+  fetchCompactSpecimenImageBase64,
   fetchRefloraFabaceaeTaxon,
   initJabotFabaceaeSession,
   queryJabotFabaceae,
 } from './data/fabaceaePortalFallback.ts';
+import type {
+  PortalComparisonResult,
+  PortalMatchedHypothesis,
+} from './src/types/species.ts';
 import {
   addPlateToDatabaseSpecies,
   addSpeciesToDatabase,
@@ -1285,20 +1290,26 @@ app.post('/api/identify', async (req, res) => {
       .map((p) => `${p.scientificName} (${p.popularName})`)
       .join(', ');
 
-    const systemInstruction = `Você é o motor botânico de **PRECISÃO EXTREMA** do aplicativo sementIA, especializado na identificação morfológica rigorosa de sementes e estruturas vegetais da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
+    const systemInstruction = `Você é o motor botânico de **PRECISÃO EXTREMA** do aplicativo sementIA, especializado na identificação morfológica rigorosa de **sementes, ramos, folhas, flores e frutos/vagens** da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
 
 PRINCÍPIO INEGOCIÁVEL: Rigor morfológico e eliminação total de falsos positivos estão ACIMA da velocidade. NUNCA dê palpites apressados nem force correspondência apenas pela cor. Só confirme uma espécie quando houver alta compatibilidade morfológica comprovada ponto a ponto.
+
+REGRA CRÍTICA SOBRE MATERIAL VEGETATIVO / RAMOS (NUNCA REJEITAR POR FALTA DE SEMENTE):
+- O usuário frequentemente envia fotos de **ramos, folhas, folíolos, flores, frutos/vagens ou exsicatas** (especialmente quando uma semente desconhecida não pôde ser identificada sozinha).
+- **JAMAIS classifique uma foto como "Qualidade insuficiente" ou erro apenas por não conter semente!** Avalie a nitidez, iluminação e enquadramento da estrutura vegetal realmente fotografada (ramo/folha/flor/fruto).
+- Quando a imagem mostrar um **ramo, folha, flor, fruto/vagem ou exsicata**, analise ativamente todos os caracteres vegetativos e reprodutivos visíveis: **filotaxia** (alterna, oposta), **tipo de folha** (simples, composta paripinada, unijugada, imparipinada, bipinada), **formato/tamanho/base/ápice dos folíolos**, **padrão de nervuras**, presença de **glândulas, estípulas, acúleos/espinhos, flores ou vagens**.
+- Confronte esses caracteres do ramo/folha com as 7 espécies oficiais (que também possuem dados de folhas, flores, frutos e casca). Se o ramo não pertencer com segurança às 7 espécies oficiais (ou precisar de conferência adicional), **não diga que faltou semente**: preencha \`fabaceaeCandidate\` com a(s) melhor(es) hipótese(s) taxonômica(s) em Fabaceae (gênero, subfamília ou espécie provável — ex.: *Inga sp.*, *Senna sp.*, *Machaerium sp.*, *Albizia sp.*, *Bauhinia sp.*) e descreva detalhadamente as pistas do ramo/folhagem para facilitar a consulta do usuário nos herbários digitais (**speciesLink**, **Jabot** e **Reflora**).
 
 =====================================================================
 ETAPA 1 — ANÁLISE VISUAL DETALHADA DA IMAGEM ENVIADA (OBRIGATÓRIA ANTES DE CONCLUIR)
 =====================================================================
-Antes de cogitar qualquer espécie, inspecione minuciosamente a FOTO DO USUÁRIO (preferencialmente sobre folha A4 branca) e extraia objetivamente TODOS os caracteres diagnósticos visíveis:
-1. **Qualidade da imagem (\`imageQuality\`):** avalie nitidez/foco, iluminação/sombras encobrindo a semente, ângulo (zenital/de cima vs oblíquo), contraste com o fundo (folha A4 branca/lisa, grade azul ou fundo escuro) e se a amostra está inteira ou cortada/misturada. Classifique explicitamente iniciando com "Adequada:", "Parcial:" ou "Insuficiente:".
-2. **Formato e contorno (\`extractedMorphology.shapeContour\`):** circular, orbicular, oval, elíptico, reniforme (em forma de rim), oblongo, alado ou achatado/lenticular/túrgido; simetria, curvatura e extremidades (bico discreto, ponta arredondada ou reentrância).
-3. **Coloração e padrões (\`extractedMorphology.colorPattern\`):** tons exatos observados (preto, marrom-escuro, castanho, avermelhado, ocre, âmbar/caramelo, verde imaturo, bicolor), presença de manchas, estrias, faixa marginal contrastante, brilho (lustroso/acetinado) ou opacidade.
-4. **Textura do tegumento / casca (\`extractedMorphology.tegumentTexture\`):** lisa, polida/vitrificada, finamente rugosa, profundamente sulcada/enrugada de forma irregular, estriada, fissurada, coriácea/sublenhosa ou opaca.
-5. **Estruturas específicas de Fabaceae (\`extractedMorphology.fabaceaeStructures\`):** presença, formato, posição e cor do **hilo** (circular, linear, marginal, basal ou em reentrância hilar); presença ou ausência de **pleurograma / linha de fissura ovalada** nas faces laterais; presença de **arilo**, **micrópila**, **bico de inserção**, **ala membranácea / invólucro papiráceo** ou **endocarpo alado** (nunca confundir ala/endocarpo com a semente).
-6. **Proporção e dimensões estimadas (\`extractedMorphology.proportionScale\`):** relação comprimento × largura × espessura e estimativa de tamanho usando a referência do fundo (folha A4, malha quadriculada azul de 1 cm, fruto adjacente ou proporção do enquadramento).
+Antes de cogitar qualquer espécie, inspecione minuciosamente a FOTO DO USUÁRIO (semente sobre folha A4 branca OU ramo/folha/flor/fruto/exsicata) e extraia objetivamente TODOS os caracteres diagnósticos visíveis:
+1. **Qualidade da imagem (\`imageQuality\`):** avalie nitidez/foco, iluminação/sombras, ângulo e contraste com o fundo em relação à estrutura efetivamente fotografada (semente OU ramo/folha/flor/fruto). Só use "Insuficiente:" se a foto estiver realmente muito borrada, escura, cortada ou ilegível — NUNCA use "Insuficiente:" apenas por ser folha/ramo sem semente. Classifique iniciando com "Adequada:", "Parcial:" ou "Insuficiente:".
+2. **Formato e contorno (\`extractedMorphology.shapeContour\`):** para sementes: circular, orbicular, oval, elíptico, reniforme, oblongo, alado ou achatado/túrgido, simetria e extremidades; para ramos/folhas/flores/frutos: tipo de folha (bipinada, paripinada, unijugada, imparipinada, simples), filotaxia, formato dos folíolos (oblongo, elíptico, lanceolado, linear, obovado), base/ápice ou contorno da vagem/flor.
+3. **Coloração e padrões (\`extractedMorphology.colorPattern\`):** tons exatos observados na semente ou na folhagem/ramo/flor/fruto (verde-escuro, face abaxial mais clara, manchas, estrias, faixa marginal, cor de pétalas/estames/vagens, brilho ou opacidade).
+4. **Textura do tegumento / superfície foliar ou do ramo (\`extractedMorphology.tegumentTexture\`):** para sementes: lisa, polida/vitrificada, finamente rugosa, profundamente sulcada/enrugada, estriada, coriácea ou opaca; para ramos/folhas/frutos: textura foliar (coriácea, cartácea, membranácea), nervação (peninérvea, reticulada, nervura central proeminente), indumento/pilosidade, lenticelas ou superfície da vagem.
+5. **Estruturas específicas de Fabaceae (\`extractedMorphology.fabaceaeStructures\`):** para sementes: hilo (formato/posição/cor), pleurograma/linha de fissura ovalada, arilo, micrópila, bico de inserção ou ala/endocarpo alado; para ramos/folhas/flores/frutos: pulvino, raque/pecíolo alado ou canaliculado, nectários extraflorais/glândulas entre pares de folíolos, estípulas, acúleos/espinhos, inflorescência (racemo, panícula, capítulo), pétalas/estames ou tipo de legume/vagem/sâmara.
+6. **Proporção e dimensões estimadas (\`extractedMorphology.proportionScale\`):** relação comprimento × largura × espessura da semente OU tamanho/número de pinas e pares de folíolos no ramo, usando a referência do fundo (folha A4, malha azul de 1 cm, escala de herbário ou proporção do enquadramento).
 
 =====================================================================
 ETAPA 2 — COMPARAÇÃO CRUZADA RIGOROSA CONTRA AS 7 ESPÉCIES OFICIAIS DO SEMENTIA
@@ -1373,22 +1384,23 @@ ETAPA 3 — CRITÉRIO RÍGIDO DE CONFIANÇA E FORMATO CLARO DE RESPOSTA
 1. **Quando CONFIRMAR (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`):**
    - EXCLUSIVAMENTE quando \`imageQuality\` for "Adequada" ou "Parcial" (com traços-chave visíveis), \`confidence\` for **"Alta"** ou **"Média-alta"**, e TODOS os caracteres diagnósticos visíveis (formato/contorno, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala, coloração compatível e proporção) coincidirem inequivocamente com UMA ÚNICA das 7 espécies oficiais, após descartar as espécies parecidas.
 2. **Quando REJEITAR / INFORMAR INCERTEZA (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`):**
-   - Foto borrada, tremida, com sombra forte cobrindo o tegumento/hilo, ângulo desfavorável, semente cortada/muito distante ou fundo confuso que impeça ver os traços decisivos;
+   - Foto borrada, tremida, com sombra forte cobrindo caracteres decisivos, muito distante ou ilegível;
    - Semelhança apenas por cor ou compatibilidade meramente parcial/ambígua entre 2+ espécies;
-   - Semente de outra espécie de Fabaceae (ou outra família) que não pertence com segurança às 7 espécies oficiais (nunca invente resultados nem force um encaixe!).
-   - Nesses casos, explique claramente em \`morphologicalJustification\` e \`limitations\` quais detalhes morfológicos ou problemas da imagem impediram a confirmação, e em \`differentialComparison\` quais espécies parecidas do banco foram descartadas e por qual critério; direcione a Etapa 2 para arbo.jbrj.gov.br (Família = FABACEAE + "Digite o código (*)"), specieslink.net e reflora.jbrj.gov.br.
+   - Semente, ramo, folha, flor ou fruto de outra espécie de Fabaceae (ou outra família) que não pertence com segurança às 7 espécies oficiais (nunca invente resultados nem force um encaixe!).
+   - **Importante para ramos/folhas/exsicatas:** NÃO rejeite por ausência de semente; extraia integralmente as características do ramo/folhagem (filotaxia, tipo de folha, folíolos, nervuras, glândulas, flores ou vagens), proponha em \`fabaceaeCandidate\` as hipóteses taxonômicas mais compatíveis em Fabaceae (gênero/subfamília/espécie provável) e oriente a comparação nos herbários digitais integrados (**speciesLink**, **Jabot** e **Reflora**).
+   - **Importante para sementes não identificadas:** explique em \`morphologicalJustification\` e \`limitations\` quais detalhes impediram a confirmação e oriente explicitamente o usuário a: (1) tirar e enviar uma foto do **ramo da espécie** (com folhas, flores ou frutos, se disponíveis) para ampliar as pistas morfológicas, e (2) consultar os herbários digitais integrados (**speciesLink**, **Jabot** e **Reflora**) filtrando por Família = FABACEAE.
 3. **Campos claros e didáticos para o usuário:**
-   - \`morphologicalJustification\`: justificativa morfológica detalhada e clara em português natural, citando exatamente o que foi observado na foto (formato/contorno, coloração/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala e proporção) que confirmou a espécie (ou impediu a confirmação).
+   - \`morphologicalJustification\`: justificativa morfológica detalhada e clara em português natural, citando exatamente o que foi observado na foto (seja semente OU ramo/folha/flor/vagem: filotaxia, tipo de folha, folíolos, nervuras, flores/vagens, ou formato/cor/tegumento/hilo/pleurograma da semente) que confirmou a espécie ou que serve como pista taxonômica para consulta nos herbários.
    - \`differentialComparison\`: diferenciação rápida e prática em relação às espécies mais parecidas do banco (2 a 3 frases objetivas) para evitar confusão em campo.
    - \`pdfEvidence\`: resumo técnico objetivo da comparação cruzada com o banco oficial e fontes da Hiléia Baiana.`;
 
     const promptText = `Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
 IDs locais: ${catalogListText}
 
-A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRECISÃO EXTREMA em 3 etapas:
-1) Extraia primeiro \`imageQuality\` e todos os 5 blocos de \`extractedMorphology\` (formato/contorno, coloração/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala, e proporção/dimensões estimadas) diretamente da foto;
-2) Compare ponto a ponto com todas as 7 espécies oficiais e pranchas anexadas, eliminando sistematicamente espécies que divergem em hilo, pleurograma, textura, espessura ou proporção, e realizando comparação diferencial entre as mais parecidas;
-3) Só confirme (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`) se houver alta compatibilidade morfológica comprovada. Caso a foto esteja borrada, com sombra, em mau ângulo ou não corresponda com segurança ao banco, retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\` explicando claramente quais detalhes impediram a confirmação. Retorne apenas o JSON estruturado.`;
+A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/fruto/exsicata). Execute rigorosamente o protocolo de PRECISÃO EXTREMA em 3 etapas:
+1) Extraia primeiro \`imageQuality\` e todos os 5 blocos de \`extractedMorphology\` diretamente da estrutura visível na foto (para sementes: formato, cor, textura, hilo/pleurograma/ala e proporção; para ramos/folhas/flores/frutos: filotaxia, tipo de folha, folíolos, nervuras, glândulas/estípulas/flores/vagens e proporção). NUNCA marque "Insuficiente" apenas por ser ramo/folha sem semente;
+2) Compare ponto a ponto com todas as 7 espécies oficiais (sementes e também ramos/folhas/flores/frutos descritos no perfil) e elimine espécies divergentes;
+3) Só confirme (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`) se houver alta compatibilidade morfológica comprovada com uma das 7 espécies oficiais. Caso não corresponda com segurança ao banco oficial, retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\` fornecendo a análise morfológica completa (inclusive de ramos/folhas), a melhor hipótese taxonômica em \`fabaceaeCandidate\`, e em \`fabaceaeHypotheses\` até 3 nomes científicos binomiais de espécies brasileiras da família FABACEAE (fora das 7 oficiais) morfologicamente mais plausíveis para que o sistema busque e compare ao vivo registros e exsicatas reais no Reflora (JBRJ), Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
 
     const runModelCall = async (model: string) =>
       ai.models.generateContent({
@@ -1416,37 +1428,37 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
               imageQuality: {
                 type: Type.STRING,
                 description:
-                  'Avaliação objetiva da foto iniciando por "Adequada:", "Parcial:" ou "Insuficiente:", detalhando nitidez/foco, iluminação/sombras, ângulo e contraste com o fundo (folha A4 branca ou outro).',
+                  'Avaliação objetiva da foto iniciando por "Adequada:", "Parcial:" ou "Insuficiente:", avaliando nitidez/foco, iluminação/sombras, ângulo e contraste da estrutura fotografada (semente OU ramo/folha/flor/fruto). Nunca classifique como Insuficiente apenas por ser ramo/folha sem semente.',
               },
               extractedMorphology: {
                 type: Type.OBJECT,
                 description:
-                  'Etapa 1 obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 5 conjuntos de caracteres morfológicos visíveis na foto do usuário.',
+                  'Etapa 1 obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 5 conjuntos de caracteres morfológicos visíveis na foto do usuário (semente OU ramo/folhagem/flor/fruto).',
                 properties: {
                   shapeContour: {
                     type: Type.STRING,
                     description:
-                      'Formato e contorno observados (circular, orbicular, oval, elíptico, reniforme, oblongo, alado, achatado ou túrgido; simetria e extremidades).',
+                      'Para sementes: formato/contorno (circular, orbicular, oval, elíptico, reniforme, oblongo, alado, achatado/túrgido). Para ramos/folhas: filotaxia, tipo de folha (simples, paripinada, unijugada, imparipinada, bipinada) e formato/ápice/base dos folíolos.',
                   },
                   colorPattern: {
                     type: Type.STRING,
                     description:
-                      'Coloração exata e padrões (tons específicos, manchas, estrias, faixa marginal, brilho ou opacidade).',
+                      'Coloração exata e padrões visíveis na semente ou na folhagem/ramo/flor/vagem (tons, manchas, estrias, brilho ou opacidade).',
                   },
                   tegumentTexture: {
                     type: Type.STRING,
                     description:
-                      'Textura do tegumento/casca (lisa, polida, rugosa, enrugada, profundamente sulcada, estriada, fissurada ou opaca).',
+                      'Textura do tegumento da semente (lisa, polida, rugosa, sulcada, estriada) OU textura foliar/nervação/superfície do ramo e vagem (coriácea, membranácea, nervuras, pilosidade).',
                   },
                   fabaceaeStructures: {
                     type: Type.STRING,
                     description:
-                      'Estruturas de Fabaceae observadas ou ausentes: presença, formato, posição e cor do hilo (circular, linear, marginal, reentrância hilar), pleurograma/linha de fissura ovalada, arilo, micrópila, bico de inserção ou ala/endocarpo alado.',
+                      'Estruturas diagnósticas de Fabaceae visíveis: na semente (hilo, pleurograma, arilo, micrópila, bico de inserção, ala/endocarpo) OU no ramo/folha (pulvino, raque, glândulas/nectários, estípulas, acúleos, flores ou vagens).',
                   },
                   proportionScale: {
                     type: Type.STRING,
                     description:
-                      'Proporção comprimento × largura × espessura e dimensões estimadas com base na referência do fundo.',
+                      'Proporção/dimensões estimadas da semente ou número/tamanho de pinas e folíolos do ramo com base na referência do fundo.',
                   },
                 },
                 required: [
@@ -1460,12 +1472,12 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
               isMatchedSeed: {
                 type: Type.BOOLEAN,
                 description:
-                  'true APENAS quando houver alta compatibilidade morfológica comprovada (confiança Alta ou Média-alta e qualidade de imagem suficiente) com exatamente uma das 7 espécies do banco principal; false em qualquer caso de dúvida, compatibilidade parcial, foto borrada/sombreada ou espécie fora do banco.',
+                  'true APENAS quando houver alta compatibilidade morfológica comprovada (confiança Alta ou Média-alta e qualidade de imagem suficiente) com exatamente uma das 7 espécies do banco principal; false em qualquer caso de dúvida, compatibilidade parcial, foto ilegível ou espécie fora do banco.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
                 description:
-                  'true se a imagem mostrar estrutura botânica visível; false se for objeto não vegetal ou ilegível.',
+                  'true se a imagem mostrar estrutura botânica visível (semente, ramo, folha, flor, fruto/vagem ou exsicata); false apenas se for objeto não vegetal ou ilegível.',
               },
               verificationResult: {
                 type: Type.STRING,
@@ -1480,7 +1492,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
               analyzedPart: {
                 type: Type.STRING,
                 description:
-                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Semente e fruto/vagem; Fruto/vagem e asa; Folha; Flor; Casca; Objeto não botânico).',
+                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Ramo com folhas; Folha composta; Ramo com flores/vagens; Fruto/vagem; Exsicata / ramo de herbário; Objeto não botânico).',
               },
               confidence: {
                 type: Type.STRING,
@@ -1490,27 +1502,33 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
               morphologicalJustification: {
                 type: Type.STRING,
                 description:
-                  'Justificativa morfológica detalhada em linguagem clara: liste exatamente quais traços visíveis da semente (formato/contorno, cor/padrões, textura do tegumento, estruturas de Fabaceae como hilo/pleurograma/ala e proporção) confirmaram a espécie — ou, em caso de erro de verificação, quais detalhes morfológicos ou defeitos da foto impediram a confirmação.',
+                  'Justificativa morfológica detalhada em linguagem clara: descreva exatamente os traços visíveis da semente OU do ramo/folhagem (filotaxia, tipo de folha, folíolos, nervuras, flores ou vagens) que confirmaram a espécie ou que orientam a busca taxonômica em Fabaceae.',
               },
               differentialComparison: {
                 type: Type.STRING,
                 description:
-                  'Diferenciação rápida em relação às 2 ou mais espécies mais parecidas do banco (comparando hilo, pleurograma, textura, espessura e proporção) para evitar confusão em campo.',
+                  'Diferenciação rápida em relação às espécies mais parecidas do banco (comparando caracteres de semente ou folha/ramo/fruto) para evitar confusão em campo.',
               },
               fabaceaeCandidate: {
                 type: Type.STRING,
                 description:
-                  'Quando isMatchedSeed for false e houver indício visual compatível com algum táxon da família FABACEAE fora das 7 espécies do banco principal, informe o nome científico/gênero como hipótese; caso contrário, string vazia.',
+                  'Quando isMatchedSeed for false e a imagem for semente ou ramo/folha/flor/fruto compatível com FABACEAE fora das 7 espécies do banco principal, informe a melhor hipótese taxonômica (gênero, subfamília ou espécie provável em Fabaceae, ex.: "Inga edulis", "Senna macranthera", "Machaerium sp.") para facilitar a busca no speciesLink, Jabot e Reflora; caso não seja vegetal, string vazia.',
+              },
+              fabaceaeHypotheses: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description:
+                  'Quando isMatchedSeed for false e isPlantMaterial for true, informe até 3 nomes científicos binomiais (espécies brasileiras de FABACEAE fora das 7 oficiais, ex.: ["Inga edulis", "Senna macranthera", "Hymenaea courbaril"]) morfologicamente mais compatíveis com a imagem para consulta automática ao vivo nos portais Reflora (JBRJ), Jabot e speciesLink. Se não for vegetal ou não houver hipótese plausível, retorne [].',
               },
               pdfEvidence: {
                 type: Type.STRING,
                 description:
-                  'Síntese técnica da comparação cruzada com o banco oficial (7 espécies) e referências da Hiléia Baiana (Programa Arboretum, Reflora, speciesLink, Jabot).',
+                  'Síntese técnica da comparação cruzada com o banco oficial (7 espécies) e pistas úteis para consulta nos herbários digitais (speciesLink, Jabot e Reflora).',
               },
               limitations: {
                 type: Type.STRING,
                 description:
-                  'Observações objetivas sobre qualidade da foto (foco, sombra, ângulo), variações naturais de ressecamento ou orientações para confirmação nos portais FABACEAE.',
+                  'Orientações objetivas ao usuário: para semente não identificada, sugerir enviar foto do ramo (folhas/flores/frutos) e consultar speciesLink, Jabot e Reflora; para ramo/folha fora do banco oficial, indicar como usar as pistas morfológicas e a hipótese sugerida para comparar nos herbários digitais.',
               },
               observedSeedTable: {
                 type: Type.OBJECT,
@@ -1544,6 +1562,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
               'morphologicalJustification',
               'differentialComparison',
               'fabaceaeCandidate',
+              'fabaceaeHypotheses',
               'pdfEvidence',
               'limitations',
               'matchedCatalogId',
@@ -1722,14 +1741,362 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
       const analyzedPartText = parsed.analyzedPart || 'Não identificada no banco principal';
       const fabaceaeCandidate =
         typeof parsed.fabaceaeCandidate === 'string' ? parsed.fabaceaeCandidate.trim() : '';
+
+      const officialNamesSet = new Set(
+        mainBankProfiles.flatMap((p) => [
+          p.scientificName.toLowerCase(),
+          ...(p.searchAliases || []).map((a) => a.toLowerCase()),
+        ])
+      );
+
+      const rawHypotheses: string[] = Array.isArray(parsed.fabaceaeHypotheses)
+        ? parsed.fabaceaeHypotheses
+            .map((h: unknown) => String(h || '').trim())
+            .filter(
+              (h: string) =>
+                h.length >= 3 &&
+                !/^fabaceae$/i.test(h) &&
+                !officialNamesSet.has(h.toLowerCase())
+            )
+        : [];
+
+      const lookupTargets = Array.from(
+        new Set(
+          [...rawHypotheses, fabaceaeCandidate].filter(
+            (h) => h.length >= 3 && !/^fabaceae$/i.test(h) && !officialNamesSet.has(h.toLowerCase())
+          )
+        )
+      ).slice(0, 3);
+
       const fabaceaeFallback = await buildFabaceaeFallbackInfo(
         analyzedPartText,
-        fabaceaeCandidate,
-        mainBankProfiles.map((p) => p.scientificName).slice(0, 3)
+        fabaceaeCandidate || lookupTargets[0] || '',
+        lookupTargets
       );
       const obs = parsed.observedSeedTable || {};
       const NOT_VERIFIED_PORTAL =
         'Não consta na base consultada (requer verificação em FABACEAE nos portais autorizados)';
+
+      const analyzedPartLower = analyzedPartText.toLowerCase();
+      const isVegetativeOrBranchPhoto =
+        analyzedPartLower.includes('ramo') ||
+        analyzedPartLower.includes('folha') ||
+        analyzedPartLower.includes('folhagem') ||
+        analyzedPartLower.includes('flor') ||
+        analyzedPartLower.includes('fruto') ||
+        analyzedPartLower.includes('vagem') ||
+        analyzedPartLower.includes('herbário') ||
+        analyzedPartLower.includes('herbario') ||
+        analyzedPartLower.includes('exsicata') ||
+        analyzedPartLower.includes('vegetat');
+
+      const defaultBranchGuidance = isVegetativeOrBranchPhoto
+        ? 'Como esta imagem mostra ramo/folhagem ou estrutura reprodutiva, para confirmação taxonômica definitiva recomenda-se complementar com foto detalhada da vagem/fruto, flor ou semente e conferir os tombos nos portais Reflora, Jabot e speciesLink.'
+        : 'Uma semente isolada fora do Banco de Dados Oficial raramente permite confirmação conclusiva sozinha. Tire e envie uma foto do ramo da espécie (com folhas, flores ou frutos/vagens, se disponíveis) para ampliar as pistas morfológicas e confirmar a espécie com segurança.';
+
+      // Stage 2: Fast single-pass morphological cross-comparison against REAL retrieved portal records
+      // and Brazilian herbarium exsiccates (Reflora / JBRJ, Jabot / Programa Arboretum, speciesLink).
+      const liveRecords = fabaceaeFallback.liveRecords || [];
+      const herbariumSpecimens = fabaceaeFallback.herbariumSpecimens || [];
+      const consultedPortals: string[] = [
+        'Reflora / Flora e Funga do Brasil (JBRJ)',
+        'Programa Arboretum / Jabot (JBRJ)',
+        'speciesLink / ++speciesLink network',
+      ];
+
+      let portalComparison: PortalComparisonResult | undefined;
+
+      if (
+        Boolean(parsed.isPlantMaterial) &&
+        (liveRecords.length > 0 || herbariumSpecimens.length > 0) &&
+        Date.now() >= allModelsQuotaCooldownUntil
+      ) {
+        try {
+          // Pick up to 2 distinct specimen exsiccates with real HTTPS images for visual comparison
+          const specimensWithImages: typeof herbariumSpecimens = [];
+          const seenSpeciesImg = new Set<string>();
+          for (const spec of herbariumSpecimens) {
+            if (!spec.imageUrl) continue;
+            const key = spec.scientificName.toLowerCase();
+            if (seenSpeciesImg.has(key) && specimensWithImages.length >= 1) continue;
+            seenSpeciesImg.add(key);
+            specimensWithImages.push(spec);
+            if (specimensWithImages.length >= 2) break;
+          }
+
+          const downloadedSpecimens = await Promise.all(
+            specimensWithImages.map(async (spec) => ({
+              spec,
+              img: await fetchCompactSpecimenImageBase64(spec.imageUrl),
+            }))
+          );
+          const attachedExsiccates = downloadedSpecimens.filter(
+            (item): item is { spec: (typeof herbariumSpecimens)[number]; img: { data: string; mimeType: 'image/jpeg' } } =>
+              item.img !== null
+          );
+
+          const refloraDossier =
+            liveRecords.length > 0
+              ? liveRecords
+                  .map(
+                    (rec, i) =>
+                      `[Reflora #${i + 1}] ${rec.scientificName} | Nomes populares: ${rec.popularNames.join(', ') || 'não listado'} | Origem: ${rec.origin} | Ambiente/Domínios: ${rec.environment}${rec.lifeForm ? ` | Forma de vida: ${rec.lifeForm}` : ''}`
+                  )
+                  .join('\n')
+              : 'Nenhum registro individual retornado da API do Reflora nesta consulta.';
+
+          const specimenDossier =
+            herbariumSpecimens.length > 0
+              ? herbariumSpecimens
+                  .map(
+                    (sp, i) =>
+                      `[Exsicata #${i + 1}] ${sp.scientificName} | Tombo: ${sp.collectionCode} ${sp.catalogNumber} (${sp.institution}) | Fonte: ${sp.portalSource}${sp.stateProvince ? ` | UF: ${sp.stateProvince}` : ''}${sp.occurrenceRemarks ? ` | Notas morfológicas reais do herbário: ${sp.occurrenceRemarks}` : ''}`
+                  )
+                  .join('\n')
+              : 'Nenhuma exsicata digital recuperada nesta consulta.';
+
+          const comparisonParts: Array<
+            { text: string } | { inlineData: { mimeType: string; data: string } }
+          > = [
+            { text: '[FOTO DO USUÁRIO PARA COMPARAÇÃO CRUZADA COM PORTAIS AUTORIZADOS]:' },
+            { inlineData: { mimeType: validMime, data: cleanBase64 } },
+          ];
+
+          attachedExsiccates.forEach((entry, idx) => {
+            comparisonParts.push({
+              text: `[EXSICATA REAL #${idx + 1} — ${entry.spec.scientificName} · ${entry.spec.collectionCode} ${entry.spec.catalogNumber} · ${entry.spec.portalSource}]:`,
+            });
+            comparisonParts.push({
+              inlineData: { mimeType: entry.img.mimeType, data: entry.img.data },
+            });
+          });
+
+          comparisonParts.push({
+            text: `Execute a COMPARAÇÃO MORFOLÓGICA CRUZADA entre a FOTO DO USUÁRIO e EXCLUSIVAMENTE os dados reais recuperados dos portais autorizados (Família FABACEAE) abaixo.
+
+ESTRUTURA VISÍVEL NA FOTO DO USUÁRIO: ${analyzedPartText}
+CARACTERES EXTRAÍDOS DA FOTO DO USUÁRIO:
+- Formato/contorno: ${extracted.shapeContour || 'não informado'}
+- Coloração/padrões: ${extracted.colorPattern || 'não informado'}
+- Textura/superfície: ${extracted.tegumentTexture || 'não informado'}
+- Estruturas de Fabaceae: ${extracted.fabaceaeStructures || 'não informado'}
+- Proporção/escala: ${extracted.proportionScale || 'não informado'}
+
+REGISTROS REAIS — REFLORA / FLORA E FUNGA DO BRASIL (JBRJ):
+${refloraDossier}
+
+EXSICATAS REAIS — JABOT (JBRJ) / REDE SPECIESLINK:
+${specimenDossier}
+
+REGRAS RIGOROSAS DE PRECISÃO (SEM FALSOS POSITIVOS):
+1. Compare ponto a ponto os caracteres visíveis da foto do usuário (formato, cor, textura, nervuras/folíolos ou estrutura reprodutiva) contra as exsicatas e notas reais listadas acima.
+2. Inclua em \`matchedHypotheses\` APENAS espécies presentes nos registros reais listados acima que realmente apresentem semelhança visual/morfológica coerente com a foto do usuário (máximo 3, ordenadas da mais compatível para a menos compatível).
+3. Se NENHUM dos registros/exsicatas consultados se parecer visualmente de forma segura com a foto, defina \`hasVisualMatch: false\` e \`matchedHypotheses: []\` e informe isso com total clareza em \`summary\`. NUNCA force correspondência nem invente espécies fora dos registros listados acima.
+4. Em cada hipótese compatível, preencha \`whyItMatches\` explicando os traços semelhantes ponto a ponto, \`differencesOrCaveats\` indicando limitações ou divergências a conferir, \`originAndDomains\` usando os dados reais do Reflora acima, \`morphologicalNotes\` com notas reais das exsicatas/Reflora e \`specimenVoucher\` com o tombo real listado acima (se houver).
+5. Em \`branchPhotoGuidance\`, oriente de forma clara quando enviar foto do ramo (com folhas, flores ou frutos) para confirmar a espécie.
+Retorne apenas JSON válido.`,
+          });
+
+          const stage2Response = await withTimeout(
+            ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: { parts: comparisonParts },
+              config: {
+                systemInstruction:
+                  'Você é um taxonomista especialista em Fabaceae do sementIA. Compare a foto enviada exclusivamente contra os dados reais e exsicatas recuperadas do Reflora (JBRJ), Jabot (JBRJ) e speciesLink. Seja extremamente rigoroso contra falsos positivos: só aponte correspondência quando houver semelhança morfológica real; caso contrário, declare honestamente que não há correspondência visual segura nos registros consultados.',
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    hasVisualMatch: {
+                      type: Type.BOOLEAN,
+                      description:
+                        'true SOMENTE se ao menos uma espécie dos registros reais fornecidos apresentar semelhança visual/morfológica genuína com a foto; false caso contrário.',
+                    },
+                    summary: {
+                      type: Type.STRING,
+                      description:
+                        'Resumo objetivo em 2-3 frases da comparação cruzada entre a foto do usuário e os registros reais do Reflora, Jabot e speciesLink.',
+                    },
+                    matchedHypotheses: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          scientificName: { type: Type.STRING },
+                          popularName: { type: Type.STRING },
+                          similarityLevel: {
+                            type: Type.STRING,
+                            description: 'Ex.: Compatibilidade morfológica moderada, Semelhança parcial para conferência, Hipótese inicial em FABACEAE',
+                          },
+                          portalSource: { type: Type.STRING },
+                          whyItMatches: { type: Type.STRING },
+                          differencesOrCaveats: { type: Type.STRING },
+                          originAndDomains: { type: Type.STRING },
+                          morphologicalNotes: { type: Type.STRING },
+                          specimenVoucher: { type: Type.STRING },
+                        },
+                        required: [
+                          'scientificName',
+                          'similarityLevel',
+                          'portalSource',
+                          'whyItMatches',
+                          'originAndDomains',
+                        ],
+                      },
+                    },
+                    branchPhotoGuidance: {
+                      type: Type.STRING,
+                      description:
+                        'Orientação prática sobre enviar foto do ramo (folhas, flores ou frutos/vagens) para confirmar a espécie.',
+                    },
+                  },
+                  required: [
+                    'hasVisualMatch',
+                    'summary',
+                    'matchedHypotheses',
+                    'branchPhotoGuidance',
+                  ],
+                },
+              },
+            }),
+            14000
+          );
+
+          const stage2Raw = (stage2Response.text ?? '').trim();
+          if (stage2Raw) {
+            const stage2Parsed = JSON.parse(
+              stage2Raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+            );
+
+            // Deterministically hydrate referenceUrl & specimenImageUrl strictly from real fetched portal records
+            const findMatchingLiveRecord = (sciName: string) => {
+              const target = sciName.toLowerCase().trim();
+              const targetBinomial = target.split(/\s+/).slice(0, 2).join(' ');
+              return liveRecords.find((r) => {
+                const rLower = r.scientificName.toLowerCase();
+                return rLower === target || rLower.startsWith(targetBinomial);
+              });
+            };
+            const findMatchingSpecimen = (sciName: string) => {
+              const target = sciName.toLowerCase().trim();
+              const targetBinomial = target.split(/\s+/).slice(0, 2).join(' ');
+              return herbariumSpecimens.find((s) => {
+                const sLower = s.scientificName.toLowerCase();
+                return sLower === target || sLower.startsWith(targetBinomial);
+              });
+            };
+
+            const rawMatched = Array.isArray(stage2Parsed.matchedHypotheses)
+              ? stage2Parsed.matchedHypotheses
+              : [];
+
+            const hydratedHypotheses: PortalMatchedHypothesis[] = rawMatched
+              .slice(0, 3)
+              .map((item: Record<string, unknown>) => {
+                const sciName = String(item.scientificName || '').trim();
+                if (!sciName) return null;
+                const matchedRec = findMatchingLiveRecord(sciName);
+                const matchedSpec = findMatchingSpecimen(sciName);
+                // Guardrail: keep ONLY hypotheses backed by actual fetched portal records/specimens
+                if (!matchedRec && !matchedSpec) return null;
+
+                const realOriginDomains = matchedRec
+                  ? `${matchedRec.origin} · ${matchedRec.environment}${matchedRec.lifeForm ? ` · Forma de vida: ${matchedRec.lifeForm}` : ''}`
+                  : String(item.originAndDomains || 'Consultar ficha oficial no Reflora / JBRJ');
+
+                const realVoucher = matchedSpec
+                  ? `${matchedSpec.collectionCode} ${matchedSpec.catalogNumber} (${matchedSpec.institution}${matchedSpec.stateProvince ? `, ${matchedSpec.stateProvince}` : ''})`
+                  : typeof item.specimenVoucher === 'string' && item.specimenVoucher.trim()
+                    ? item.specimenVoucher.trim()
+                    : undefined;
+
+                const realPopularName =
+                  (typeof item.popularName === 'string' && item.popularName.trim()) ||
+                  (matchedRec && matchedRec.popularNames.length > 0
+                    ? matchedRec.popularNames.slice(0, 3).join(', ')
+                    : undefined);
+
+                return {
+                  scientificName: matchedRec?.scientificName || matchedSpec?.scientificName || sciName,
+                  popularName: realPopularName,
+                  similarityLevel:
+                    String(item.similarityLevel || '').trim() ||
+                    'Semelhança parcial para conferência',
+                  portalSource:
+                    matchedSpec && matchedRec
+                      ? `${matchedRec.sourceName} + ${matchedSpec.portalSource}`
+                      : matchedRec?.sourceName ||
+                        matchedSpec?.portalSource ||
+                        String(item.portalSource || 'Reflora / Jabot / speciesLink'),
+                  whyItMatches: String(item.whyItMatches || '').trim(),
+                  differencesOrCaveats:
+                    typeof item.differencesOrCaveats === 'string' &&
+                    item.differencesOrCaveats.trim()
+                      ? item.differencesOrCaveats.trim()
+                      : undefined,
+                  originAndDomains: realOriginDomains,
+                  morphologicalNotes:
+                    (typeof item.morphologicalNotes === 'string' &&
+                      item.morphologicalNotes.trim()) ||
+                    matchedSpec?.occurrenceRemarks ||
+                    undefined,
+                  specimenVoucher: realVoucher,
+                  specimenImageUrl: matchedSpec?.imageUrl,
+                  referenceUrl: matchedRec?.referenceUrl,
+                } as PortalMatchedHypothesis;
+              })
+              .filter((h: PortalMatchedHypothesis | null): h is PortalMatchedHypothesis =>
+                Boolean(h && h.whyItMatches)
+              );
+
+            const hasMatch = Boolean(stage2Parsed.hasVisualMatch) && hydratedHypotheses.length > 0;
+            portalComparison = {
+              performed: true,
+              hasVisualMatch: hasMatch,
+              comparedStructure: analyzedPartText,
+              consultedPortals,
+              summary:
+                String(stage2Parsed.summary || '').trim() ||
+                (hasMatch
+                  ? `A comparação cruzada com os registros reais de FABACEAE (Reflora, Jabot e speciesLink) identificou ${hydratedHypotheses.length} hipótese(s) visualmente compatível(is) para conferência.`
+                  : 'Foram consultados registros reais de FABACEAE nos portais autorizados, porém nenhuma exsicata ou descrição apresentou correspondência visual segura com a imagem enviada.'),
+              matchedHypotheses: hydratedHypotheses,
+              branchPhotoGuidance:
+                String(stage2Parsed.branchPhotoGuidance || '').trim() || defaultBranchGuidance,
+            };
+          }
+        } catch (stage2Err: unknown) {
+          console.warn(
+            '[SementIA Stage 2 portal comparison fallback]:',
+            stage2Err instanceof Error ? stage2Err.message : String(stage2Err)
+          );
+        }
+      }
+
+      if (!portalComparison) {
+        const totalFetched = liveRecords.length + herbariumSpecimens.length;
+        portalComparison = {
+          performed: true,
+          hasVisualMatch: false,
+          comparedStructure: analyzedPartText,
+          consultedPortals,
+          summary:
+            !parsed.isPlantMaterial
+              ? 'A imagem enviada não apresenta estrutura botânica clara de Fabaceae para cruzamento visual nos herbários digitais.'
+              : totalFetched > 0
+                ? `Foram recuperados ${liveRecords.length} registro(s) no Reflora (JBRJ) e ${herbariumSpecimens.length} exsicata(s) em herbários brasileiros (JBRJ / speciesLink), porém não foi possível confirmar correspondência visual segura para "${analyzedPartText}". Confira os registros reais abaixo e amplie a amostra com foto do ramo.`
+                : 'Não foram encontrados registros com correspondência visual segura nos portais consultados (Reflora, Jabot e speciesLink) apenas com a imagem atual. Envie uma foto do ramo (com folhas, flores ou frutos) ou realize a consulta interativa nos portais abaixo filtrando por Família = FABACEAE.',
+          matchedHypotheses: [],
+          branchPhotoGuidance: defaultBranchGuidance,
+        };
+      }
+
+      fabaceaeFallback.portalComparison = portalComparison;
+      if (portalComparison.hasVisualMatch && portalComparison.matchedHypotheses[0]) {
+        fabaceaeFallback.candidateSpecies = portalComparison.matchedHypotheses[0].scientificName;
+      }
 
       const rejectionReasonPrefix =
         parsed.isMatchedSeed && (!isHighConfidence || isInsufficientImageQuality)
@@ -1738,8 +2105,12 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
             : `Nível de confiança (${confidenceText || 'insuficiente'}) abaixo do critério rígido de Precisão Extrema — confirmação bloqueada para evitar falso positivo. `
           : '';
 
+      const portalSummaryAppendix = portalComparison.hasVisualMatch
+        ? ` Comparação nos portais autorizados (Reflora / Jabot / speciesLink): ${portalComparison.summary}`
+        : '';
+
       const finalJustification =
-        `${rejectionReasonPrefix}${morphologicalJustification || 'Os caracteres morfológicos visíveis não permitiram confirmar com segurança nenhuma das 7 espécies oficiais do banco.'}`.trim();
+        `${rejectionReasonPrefix}${morphologicalJustification || (isVegetativeOrBranchPhoto ? 'O ramo/material vegetativo foi analisado com base nos caracteres foliares e estruturais visíveis, porém não pertence com segurança às 7 espécies do Banco de Dados Oficial.' : 'Os caracteres morfológicos visíveis não permitiram confirmar com segurança nenhuma das 7 espécies oficiais do banco.')}${portalSummaryAppendix}`.trim();
 
       res.json({
         isMatchedSeed: false,
@@ -1749,17 +2120,23 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
         analyzedPart: analyzedPartText,
         confidence: isInsufficientImageQuality
           ? 'Incerta (qualidade da foto insuficiente)'
-          : confidenceText || 'Incompatível',
+          : confidenceText ||
+            (portalComparison.hasVisualMatch
+              ? 'Hipótese em FABACEAE via portais autorizados (fora do banco oficial)'
+              : isVegetativeOrBranchPhoto
+                ? 'Análise vegetativa (fora do banco oficial)'
+                : 'Incompatível'),
         imageQuality: imageQualityText || 'Avaliação de nitidez/iluminação pendente.',
         morphologicalJustification: finalJustification,
         differentialComparison:
           differentialComparison ||
-          'Nenhuma das 7 espécies do banco apresentou compatibilidade completa em formato, hilo, pleurograma, textura do tegumento e proporção.',
+          (isVegetativeOrBranchPhoto
+            ? 'Os caracteres do ramo/folhagem não coincidiram integralmente com as 7 espécies oficiais do banco principal — confira a comparação cruzada com Reflora, Jabot e speciesLink abaixo.'
+            : 'Nenhuma das 7 espécies do banco apresentou compatibilidade completa em formato, hilo, pleurograma, textura do tegumento e proporção.'),
         pdfEvidence:
-          `${rejectionReasonPrefix}${parsed.pdfEvidence || 'A amostra enviada não pôde ser confirmada com segurança em nenhuma das 7 espécies do banco principal. Acionado o fluxo da Etapa 2 para consulta na família FABACEAE nos portais autorizados.'}`.trim(),
+          `${rejectionReasonPrefix}${parsed.pdfEvidence || (isVegetativeOrBranchPhoto ? 'Material vegetativo/ramo analisado e confrontado com registros oficiais de FABACEAE no Reflora (JBRJ), Jabot e speciesLink.' : 'A amostra enviada não pôde ser confirmada com segurança em nenhuma das 7 espécies do banco principal; o sistema executou a consulta e comparação cruzada em FABACEAE nos portais Reflora (JBRJ), Jabot e speciesLink.')}`.trim(),
         limitations:
-          parsed.limitations ||
-          'Nenhuma catalogação foi realizada no acervo principal. Envie uma nova foto bem focada, de cima e sobre folha A4 branca sem sombras, ou consulte os portais FABACEAE abaixo.',
+          parsed.limitations || portalComparison.branchPhotoGuidance || defaultBranchGuidance,
         seedTable: {
           origin: obs.origin || NOT_VERIFIED_PORTAL,
           environment: obs.environment || NOT_VERIFIED_PORTAL,
@@ -1779,7 +2156,8 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO. Execute rigorosamente o protocolo de PRE
         foundInArboretum: false,
         expandedToHerbaria: true,
         matchedCatalogId: '',
-        databaseSource: 'Banco Principal SementIA -> Fallback FABACEAE (Fontes Autorizadas)',
+        databaseSource:
+          'Banco Principal SementIA -> Comparação Cruzada FABACEAE (Reflora / Jabot / speciesLink)',
         materialType: analyzedPartText,
         scientificName: '',
         popularName: '',

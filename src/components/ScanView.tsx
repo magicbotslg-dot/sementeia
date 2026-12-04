@@ -9,6 +9,7 @@ import {
   FileText,
   Globe,
   ImagePlus,
+  Leaf,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -422,7 +423,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
 
     const phaseTimer = window.setTimeout(() => {
       setAnalysisPhase(
-        'Comparação cruzada rigorosa contra todas as 7 espécies e fontes oficiais...'
+        'Comparação cruzada rigorosa contra as 7 espécies oficiais e portais FABACEAE (Reflora, Jabot e speciesLink)...'
       );
     }, 2400);
 
@@ -519,6 +520,25 @@ export const ScanView: React.FC<ScanViewProps> = ({
         data.catalogStatus !== 'Catalogado' ||
         data.verificationResult?.toLowerCase().includes('erro de verificação')
       ) {
+        const partLower = (data.analyzedPart || data.materialType || '').toLowerCase();
+        if (partLower.includes('flor')) {
+          setSelectedStructure('Flor');
+        } else if (partLower.includes('fruto') || partLower.includes('vagem')) {
+          setSelectedStructure('Fruto / Vagem');
+        } else if (partLower.includes('ramo') || partLower.includes('casca')) {
+          setSelectedStructure('Casca / Ramo');
+        } else if (
+          partLower.includes('folha') ||
+          partLower.includes('folhagem') ||
+          partLower.includes('herbário') ||
+          partLower.includes('herbario') ||
+          partLower.includes('exsicata')
+        ) {
+          setSelectedStructure('Folha');
+        } else {
+          setSelectedStructure('Semente');
+        }
+
         setVerificationReport({
           verificationResult: 'erro de verificação',
           catalogStatus: 'Não catalogado',
@@ -533,7 +553,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
             'A amostra enviada não apresenta correspondência verificável com nenhuma das 7 espécies do banco principal.',
           limitations:
             data.limitations ||
-            'Nenhuma catalogação foi efetuada no acervo principal. Utilize o fluxo da Etapa 2 nas fontes autorizadas de FABACEAE.',
+            'Nenhuma catalogação foi efetuada no acervo principal. Envie uma foto do ramo da espécie (folhas, flores ou frutos) e consulte os herbários digitais integrados (speciesLink, Jabot e Reflora).',
           seedTable: data.seedTable,
           fabaceaeFallback: data.fabaceaeFallback,
         });
@@ -1124,14 +1144,271 @@ export const ScanView: React.FC<ScanViewProps> = ({
               )}
             </dl>
 
-            {/* Ação / Botão Principal de Etapa 2 — Visível imediatamente no topo do resultado */}
+            {/* Comparação Cruzada com Portais Autorizados (Reflora / Jabot / speciesLink) */}
+            {verificationReport.fabaceaeFallback?.portalComparison && (
+              <div className="rounded-2xl bg-[#131C14] border-2 border-[#3F6C3A] p-3.5 space-y-3 shadow-md">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-[#294326]">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Globe className="w-4 h-4 text-[#8CE05F] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <h3 className="font-display text-xs font-extrabold tracking-[0.06em] text-[#8CE05F] uppercase">
+                        Comparação cruzada — Portais autorizados (FABACEAE)
+                      </h3>
+                      <p className="text-[10px] text-[#C8D4C5] leading-snug mt-0.5">
+                        Reflora / Flora e Funga do Brasil (JBRJ) · Programa Arboretum / Jabot · speciesLink
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                      verificationReport.fabaceaeFallback.portalComparison.hasVisualMatch
+                        ? 'bg-[#255A23] text-[#E9F7E4]'
+                        : 'bg-[#3D2C14] text-[#F6D086]'
+                    }`}
+                  >
+                    {verificationReport.fabaceaeFallback.portalComparison.hasVisualMatch
+                      ? 'Hipóteses compatíveis nos portais'
+                      : 'Sem correspondência visual segura'}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-[#E6EFE4] leading-relaxed">
+                  {verificationReport.fabaceaeFallback.portalComparison.summary}
+                </p>
+
+                {verificationReport.fabaceaeFallback.portalComparison.matchedHypotheses.length > 0 && (
+                  <div className="space-y-2.5">
+                    {verificationReport.fabaceaeFallback.portalComparison.matchedHypotheses.map(
+                      (hyp, idx) => (
+                        <article
+                          key={`${hyp.scientificName}-${idx}`}
+                          className="rounded-xl bg-[#19231A] border border-[#355430] p-3 space-y-2"
+                        >
+                          <div className="flex gap-2.5 items-start">
+                            {hyp.specimenImageUrl && (
+                              <a
+                                href={hyp.referenceUrl || hyp.specimenImageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-16 h-20 rounded-lg overflow-hidden bg-[#0E130F] border border-[#3B6435] shrink-0 block"
+                                title={`Exsicata de ${hyp.scientificName}`}
+                              >
+                                <img
+                                  src={hyp.specimenImageUrl}
+                                  alt={`Exsicata de referência: ${hyp.scientificName}`}
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    e.currentTarget.parentElement!.style.display = 'none';
+                                  }}
+                                  className="w-full h-full object-cover"
+                                />
+                              </a>
+                            )}
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                                <p className="font-display text-xs font-extrabold italic text-[#8CE05F] leading-snug">
+                                  {hyp.scientificName}
+                                </p>
+                                <span className="text-[10px] font-bold text-[#F6D086]">
+                                  {hyp.similarityLevel}
+                                </span>
+                              </div>
+                              {hyp.popularName && (
+                                <p className="text-[11px] text-[#EFE6D9] font-semibold">
+                                  Nome popular: <span className="font-normal">{hyp.popularName}</span>
+                                </p>
+                              )}
+                              <p className="text-[10px] text-[#B9CBB6]">
+                                Fonte consultada: {hyp.portalSource}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 text-[11px] leading-relaxed text-[#E2D8CA] pt-1 border-t border-[#294026]">
+                            <p>
+                              <strong className="text-[#F7F6F2]">Por que se assemelha:</strong>{' '}
+                              {hyp.whyItMatches}
+                            </p>
+                            {hyp.differencesOrCaveats && (
+                              <p>
+                                <strong className="text-[#F6D086]">Pontos a conferir:</strong>{' '}
+                                {hyp.differencesOrCaveats}
+                              </p>
+                            )}
+                            <p>
+                              <strong className="text-[#8CE05F]">
+                                Origem e Domínios / Ambiente (Reflora):
+                              </strong>{' '}
+                              {hyp.originAndDomains}
+                            </p>
+                            {hyp.morphologicalNotes && (
+                              <p className="text-[#D5CBBF]">
+                                <strong className="text-[#EFE6D9]">Notas de herbário:</strong>{' '}
+                                {hyp.morphologicalNotes}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px]">
+                              {hyp.specimenVoucher && (
+                                <span className="text-[#C8D4C5] font-semibold">
+                                  Tombo: {hyp.specimenVoucher}
+                                </span>
+                              )}
+                              {hyp.referenceUrl && (
+                                <a
+                                  href={hyp.referenceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#8CE05F] hover:underline font-bold inline-flex items-center gap-1 ml-auto"
+                                >
+                                  <span>Ver ficha oficial no Reflora</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      )
+                    )}
+                  </div>
+                )}
+
+                {!verificationReport.fabaceaeFallback.portalComparison.hasVisualMatch &&
+                  ((verificationReport.fabaceaeFallback.liveRecords?.length ?? 0) > 0 ||
+                    (verificationReport.fabaceaeFallback.herbariumSpecimens?.length ?? 0) > 0) && (
+                    <div className="rounded-xl bg-[#182119] border border-[#2F4A2C] p-2.5 space-y-1.5 text-[11px]">
+                      <p className="font-bold text-[#EFE6D9]">
+                        Registros de FABACEAE conferidos durante a busca:
+                      </p>
+                      <ul className="space-y-1 text-[#D5CBBF]">
+                        {(verificationReport.fabaceaeFallback.liveRecords || []).map((rec) => (
+                          <li
+                            key={rec.scientificName}
+                            className="flex flex-wrap items-baseline justify-between gap-1.5"
+                          >
+                            <span>
+                              <em className="italic text-[#8CE05F] font-semibold">
+                                {rec.scientificName}
+                              </em>{' '}
+                              — {rec.origin}
+                            </span>
+                            <a
+                              href={rec.referenceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[10px] font-bold text-[#8CE05F] hover:underline inline-flex items-center gap-0.5"
+                            >
+                              <span>Reflora</span>
+                              <ExternalLink className="w-2.5 h-2.5" />
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                {verificationReport.fabaceaeFallback.portalComparison.branchPhotoGuidance && (
+                  <p className="text-[11px] text-[#CFE6C9] bg-[#1A281A] border border-[#345431] rounded-xl px-3 py-2 leading-relaxed">
+                    <strong className="text-[#8CE05F]">Orientação para confirmação:</strong>{' '}
+                    {verificationReport.fabaceaeFallback.portalComparison.branchPhotoGuidance}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Orientação em Destaque — Próximos Passos quando não identificada */}
+            <div className="rounded-2xl bg-[#1F271B] border-2 border-[#6BD148]/80 p-3.5 space-y-3 shadow-md">
+              <div className="flex items-start gap-2.5">
+                <Leaf className="w-5 h-5 text-[#8CE05F] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-display text-xs font-extrabold tracking-[0.06em] text-[#8CE05F] uppercase">
+                    Como descobrir esta espécie — Próximos passos
+                  </p>
+                  <p className="text-[11px] text-[#E6EFE4] leading-relaxed">
+                    Quando a semente não puder ser confirmada com segurança, amplie as pistas morfológicas seguindo estas 2 etapas:
+                  </p>
+                </div>
+              </div>
+
+              <ol className="space-y-2.5 text-[11px] leading-relaxed text-[#E2D8CA]">
+                <li className="rounded-xl bg-[#141A13] border border-[#355430] p-3 space-y-2">
+                  <p>
+                    <strong className="text-[#F7F6F2]">
+                      1. Envie uma foto do ramo da espécie:
+                    </strong>{' '}
+                    tire e envie uma foto do <strong className="text-[#8CE05F]">ramo da planta desconhecida</strong> (com folhas, flores ou frutos/vagens, se disponíveis). O sementIA analisa também o material vegetativo (filotaxia, tipo de folha, folíolos, nervuras, flores e vagens) para gerar hipóteses em <em>Fabaceae</em>.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={handleRetake}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
+                    >
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                      <span>Tirar foto do ramo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#221B15] border border-[#5E4533] hover:border-[#6BD148] text-[#F7F6F2] font-display font-bold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5 text-[#8CE05F] shrink-0" />
+                      <span>Enviar foto do ramo</span>
+                    </button>
+                  </div>
+                </li>
+
+                <li className="rounded-xl bg-[#141A13] border border-[#355430] p-3 space-y-2">
+                  <p>
+                    <strong className="text-[#F7F6F2]">
+                      2. Compare nos herbários digitais integrados:
+                    </strong>{' '}
+                    use os atalhos integrados ao aplicativo para consultar e comparar o material em{' '}
+                    <strong className="text-[#8CE05F]">speciesLink</strong>,{' '}
+                    <strong className="text-[#8CE05F]">Jabot (Programa Arboretum)</strong> e{' '}
+                    <strong className="text-[#8CE05F]">Reflora</strong> filtrando pela família{' '}
+                    <strong>FABACEAE</strong>.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    <a
+                      href="https://specieslink.net/search/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1D2D1C] border border-[#4EA832]/70 hover:border-[#8CE05F] text-[11px] font-bold text-[#8CE05F]"
+                    >
+                      <span>speciesLink</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                    <a
+                      href="https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1D2D1C] border border-[#4EA832]/70 hover:border-[#8CE05F] text-[11px] font-bold text-[#8CE05F]"
+                    >
+                      <span>Jabot / Arboretum</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                    <a
+                      href="https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1D2D1C] border border-[#4EA832]/70 hover:border-[#8CE05F] text-[11px] font-bold text-[#8CE05F]"
+                    >
+                      <span>Reflora</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            {/* Ação / Botão Principal de Etapa 2 — Busca integrada nos herbários digitais */}
             <div className="rounded-2xl bg-[#162217] border-2 border-[#4EA832] p-3.5 space-y-3">
               <div className="space-y-1">
                 <p className="font-display text-[11px] font-extrabold tracking-[0.06em] text-[#8CE05F] uppercase">
-                  Não encontrou esta semente, folha ou flor no Banco de Dados?
+                  Consulta integrada nos herbários digitais (FABACEAE)
                 </p>
                 <p className="text-[11px] text-[#DCE6DA] leading-relaxed">
-                  Solicite a busca filtrada por <strong>Família = FABACEAE</strong> nos sites autorizados (Programa Arboretum / Jabot, speciesLink / ++speciesLink network e Reflora / Flora e Funga do Brasil).
+                  Abra a busca guiada por <strong>Família = FABACEAE</strong> diretamente em <strong>Jabot / Programa Arboretum</strong>, <strong>speciesLink</strong> e <strong>Reflora</strong> para comparar sementes, ramos, folhas, flores ou frutos.
                 </p>
               </div>
 
@@ -1143,7 +1420,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
               >
                 <span className="inline-flex items-center gap-2 text-left">
                   <Globe className="w-4 h-4 shrink-0" />
-                  <span>Pedir identificação nos sites autorizados (FABACEAE)</span>
+                  <span>Consultar herbários digitais (speciesLink, Jabot e Reflora)</span>
                 </span>
                 {externalPanelOpen ? (
                   <ChevronUp className="w-4 h-4 shrink-0" />
@@ -1618,7 +1895,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 <dd className="text-[#E2D8CA]/90 space-y-1">
                   <p>{verificationReport.limitations}</p>
                   <p className="text-[#8CE05F]">
-                    Padrão recomendado para nova foto: fundo limpo (de preferência com a semente em cima de uma folha A4 branca/lisa), foto tirada de cima (visão superior), bem focada, com luz uniforme e estruturas separadas.
+                    Dica de campo: para sementes, use fundo limpo (folha A4 branca/lisa, foto bem de cima); se a semente não for identificada, fotografe também um ramo com folhas, flores ou frutos e compare nos herbários digitais integrados (speciesLink, Jabot e Reflora).
                   </p>
                 </dd>
               </div>

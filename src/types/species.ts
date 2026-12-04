@@ -116,6 +116,41 @@ export interface JabotSessionInfo {
   genera: string[];
 }
 
+export interface PortalSpecimenEvidence {
+  scientificName: string;
+  institution: string;
+  collectionCode: string;
+  catalogNumber: string;
+  stateProvince?: string;
+  occurrenceRemarks?: string;
+  imageUrl?: string;
+  portalSource: string;
+}
+
+export interface PortalMatchedHypothesis {
+  scientificName: string;
+  popularName?: string;
+  similarityLevel: string;
+  portalSource: string;
+  whyItMatches: string;
+  differencesOrCaveats?: string;
+  originAndDomains: string;
+  morphologicalNotes?: string;
+  specimenVoucher?: string;
+  specimenImageUrl?: string;
+  referenceUrl?: string;
+}
+
+export interface PortalComparisonResult {
+  performed: boolean;
+  hasVisualMatch: boolean;
+  comparedStructure: string;
+  consultedPortals: string[];
+  summary: string;
+  matchedHypotheses: PortalMatchedHypothesis[];
+  branchPhotoGuidance: string;
+}
+
 export interface FabaceaeFallbackInfo {
   triggered: boolean;
   candidateSpecies?: string;
@@ -124,6 +159,8 @@ export interface FabaceaeFallbackInfo {
   captchaNotice: string;
   portals: FabaceaeFallbackPortal[];
   liveRecords?: FabaceaeLiveRecord[];
+  herbariumSpecimens?: PortalSpecimenEvidence[];
+  portalComparison?: PortalComparisonResult;
 }
 
 export interface VerificationFailureReport {
