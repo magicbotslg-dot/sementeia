@@ -135,6 +135,10 @@ export default function App() {
   const isFirstNavEffectRef = useRef(true);
 
   const authAccountId = authAccount?.accountId ?? null;
+  const activeAccountIdRef = useRef<string | null>(authAccountId);
+  const activeAuthTokenRef = useRef<string | null>(authToken);
+  activeAccountIdRef.current = authAccountId;
+  activeAuthTokenRef.current = authToken;
 
   // Official database (read-only for common users, owner-editable)
   const [databaseItems, setDatabaseItems] = useState<DatabaseSpeciesItem[]>([]);
@@ -248,9 +252,10 @@ export default function App() {
   }, []);
 
   const refreshAccountWorkspace = useCallback(
-    async (tokenOverride?: string | null) => {
+    async (tokenOverride?: string | null, expectedAccountId?: string | null) => {
       const activeToken = tokenOverride ?? authToken;
-      if (!activeToken) return;
+      const targetAccountId = expectedAccountId ?? activeAccountIdRef.current;
+      if (!activeToken || !targetAccountId) return;
       try {
         const res = await fetch('/api/account/workspace', {
           headers: {
@@ -260,7 +265,16 @@ export default function App() {
         });
         // Block automatic logout even on 401/server restart; user stays logged in until clicking "Trocar de conta"
         if (!res.ok) return;
-        const data = (await res.json()) as AccountWorkspaceData;
+        const data = (await res.json()) as AccountWorkspaceData & { userId?: string };
+        // Guard against race condition if the user switched accounts while this fetch was in flight
+        if (
+          activeAccountIdRef.current !== targetAccountId ||
+          activeAuthTokenRef.current !== activeToken ||
+          (data.userId && data.userId !== targetAccountId) ||
+          (data.account?.accountId && data.account.accountId !== targetAccountId)
+        ) {
+          return;
+        }
         setPersonalSpecies(Array.isArray(data.personalSpecies) ? data.personalSpecies : []);
         setGallery(Array.isArray(data.gallery) ? data.gallery : []);
         setDatabaseSources(
@@ -279,7 +293,7 @@ export default function App() {
   useEffect(() => {
     if (authAccountId && authToken) {
       void refreshOfficialDatabase();
-      void refreshAccountWorkspace(authToken);
+      void refreshAccountWorkspace(authToken, authAccountId);
     }
   }, [authAccountId, authToken, refreshOfficialDatabase, refreshAccountWorkspace]);
 
@@ -386,8 +400,18 @@ export default function App() {
   // Identificação concluída com imagem enviada — salva exclusivamente na Minha Galeria desta conta
   const handleSpeciesIdentified = (
     species: SpeciesRecord,
-    capturedImage: string
+    capturedImage: string,
+    originAccountId: string,
+    originRequestId: string
   ) => {
+    const currentAccountId = activeAccountIdRef.current;
+    const currentToken = activeAuthTokenRef.current;
+
+    // Discard immediately if the active account changed while the AI request was processing
+    if (!currentAccountId || originAccountId !== currentAccountId) {
+      return;
+    }
+
     const singleImageSpecies: SpeciesRecord = {
       ...species,
       images: [capturedImage],
@@ -399,23 +423,32 @@ export default function App() {
       singleImageOnly: true,
     });
 
-    if (!authToken || !capturedImage) return;
+    if (!currentToken || !capturedImage) return;
 
     void fetch('/api/account/gallery', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        Authorization: `Bearer ${authToken}`,
+        Authorization: `Bearer ${currentToken}`,
       },
       body: JSON.stringify({
+        userId: originAccountId,
+        requestId: originRequestId,
         species: singleImageSpecies,
         capturedImage,
         materialType: species.materialType || 'Semente',
       }),
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { entry?: GalleryEntry } | null) => {
+      .then((data: { entry?: GalleryEntry; userId?: string } | null) => {
+        // Never mutate gallery state if the account switched before persistence completed
+        if (
+          activeAccountIdRef.current !== originAccountId ||
+          (data?.userId && data.userId !== originAccountId)
+        ) {
+          return;
+        }
         if (data?.entry) {
           setGallery((prev) => {
             const sciKey = species.scientificName.trim().toLowerCase();
@@ -688,6 +721,7 @@ export default function App() {
               <ScanView
                 key={authAccount.accountId}
                 accountId={authAccount.accountId}
+                authToken={authToken}
                 catalog={fullCatalog}
                 enabledDatabaseNames={enabledDatabaseNames}
                 onSpeciesIdentified={handleSpeciesIdentified}

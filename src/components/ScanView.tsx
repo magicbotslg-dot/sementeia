@@ -35,9 +35,22 @@ import { BrandLogo, CameraLeafIcon } from './BrandLogo';
 
 interface ScanViewProps {
   accountId: string;
+  authToken: string | null;
   catalog: SpeciesRecord[];
   enabledDatabaseNames: string[];
-  onSpeciesIdentified: (species: SpeciesRecord, capturedImage: string) => void;
+  onSpeciesIdentified: (
+    species: SpeciesRecord,
+    capturedImage: string,
+    originAccountId: string,
+    requestId: string
+  ) => void;
+}
+
+function generateStatelessRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `req_${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
@@ -46,6 +59,7 @@ interface ScanViewProps {
  */
 export const ScanView: React.FC<ScanViewProps> = ({
   accountId,
+  authToken,
   catalog,
   enabledDatabaseNames,
   onSpeciesIdentified,
@@ -55,6 +69,11 @@ export const ScanView: React.FC<ScanViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const requestIdRef = useRef(0);
+  const activeAnalysisRequestIdRef = useRef<string | null>(null);
+  const activeAbortControllerRef = useRef<AbortController | null>(null);
+  const isAnalyzingRef = useRef(false);
+  const mountedAccountIdRef = useRef(accountId);
+  mountedAccountIdRef.current = accountId;
 
   const initialSaved = useRef(loadScanState(accountId)).current;
 
@@ -69,6 +88,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisPhase, setAnalysisPhase] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [canRetryCurrentImage, setCanRetryCurrentImage] = useState(false);
   const [verificationReport, setVerificationReport] =
     useState<VerificationFailureReport | null>(
       initialSaved?.verificationReport ?? null
@@ -412,26 +432,64 @@ export const ScanView: React.FC<ScanViewProps> = ({
     setFabaceaeQuery('');
   };
 
+  // Abort any in-flight analysis and invalidate pending requestId if user switches accounts or unmounts
+  useEffect(() => {
+    return () => {
+      activeAnalysisRequestIdRef.current = null;
+      isAnalyzingRef.current = false;
+      if (activeAbortControllerRef.current) {
+        activeAbortControllerRef.current.abort();
+        activeAbortControllerRef.current = null;
+      }
+    };
+  }, [accountId]);
+
   const runIdentification = async (rawDataUrl: string) => {
+    // Strict duplicate-click & race-condition guard: block overlapping submissions while active
+    if (isAnalyzingRef.current) return;
+
+    const originAccountId = accountId;
+    const currentRequestId = generateStatelessRequestId();
+
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
+
+    isAnalyzingRef.current = true;
+    activeAnalysisRequestIdRef.current = currentRequestId;
+
+    // Immediately clear all previous visual analysis state before starting the new stateless request
     setErrorMsg(null);
+    setCanRetryCurrentImage(false);
     setVerificationReport(null);
     resetExternalSearchState();
     setIsAnalyzing(true);
     setAnalysisPhase(
-      'Modo Precisão Extrema: extraindo formato, cor, textura, hilo e proporção...'
+      'Análise independente: extraindo formato, proporção, cor, textura, hilo/pleurograma e estado aparente...'
     );
 
+    const isStaleRequest = () =>
+      activeAnalysisRequestIdRef.current !== currentRequestId ||
+      mountedAccountIdRef.current !== originAccountId;
+
     const phaseTimer = window.setTimeout(() => {
-      setAnalysisPhase(
-        'Comparação cruzada rigorosa contra as 7 espécies oficiais e portais FABACEAE (Reflora, Jabot e speciesLink)...'
-      );
+      if (!isStaleRequest()) {
+        setAnalysisPhase(
+          'Comparação morfológica ponto a ponto contra as 7 espécies Fabaceae e portais oficiais...'
+        );
+      }
     }, 2400);
 
     try {
       const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 1280, 0.88);
+      if (isStaleRequest()) return;
       setCapturedImage(compressedDataUrl);
 
+      // Stateless payload: strictly current single image + requestId + userId + static catalog names (zero prior history/cache)
       const requestPayload = JSON.stringify({
+        requestId: currentRequestId,
+        userId: originAccountId,
         imageBase64: compressedDataUrl,
         mimeType: 'image/jpeg',
         arboretumCatalog: catalog.map((sp) => ({
@@ -445,36 +503,51 @@ export const ScanView: React.FC<ScanViewProps> = ({
       });
 
       const sendIdentifyRequest = async () => {
-        const res = await fetch('/api/identify', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: requestPayload,
-        });
+        const controller = new AbortController();
+        activeAbortControllerRef.current = controller;
+        const fetchTimeout = window.setTimeout(() => controller.abort(), 55000);
+        try {
+          const res = await fetch('/api/identify', {
+            method: 'POST',
+            cache: 'no-store',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+            },
+            body: requestPayload,
+          });
 
-        const rawText = await res.text();
-        const trimmed = rawText.trim();
-        const contentType = res.headers.get('content-type') || '';
-        const looksLikeJson =
-          contentType.includes('application/json') ||
-          trimmed.startsWith('{') ||
-          trimmed.startsWith('[');
+          const rawText = await res.text();
+          const trimmed = rawText.trim();
+          const contentType = res.headers.get('content-type') || '';
+          const looksLikeJson =
+            contentType.includes('application/json') ||
+            trimmed.startsWith('{') ||
+            trimmed.startsWith('[');
 
-        let parsed: IdentifyApiResponse | null = null;
-        if (looksLikeJson && trimmed.length > 0) {
-          try {
-            parsed = JSON.parse(trimmed) as IdentifyApiResponse;
-          } catch {
-            parsed = null;
+          let parsed: IdentifyApiResponse | null = null;
+          if (looksLikeJson && trimmed.length > 0) {
+            try {
+              parsed = JSON.parse(trimmed) as IdentifyApiResponse;
+            } catch {
+              parsed = null;
+            }
+          }
+
+          return { res, parsed, trimmed };
+        } finally {
+          window.clearTimeout(fetchTimeout);
+          if (activeAbortControllerRef.current === controller) {
+            activeAbortControllerRef.current = null;
           }
         }
-
-        return { res, parsed, trimmed };
       };
 
       let attempt = await sendIdentifyRequest();
+      if (isStaleRequest()) return;
+
       const isTransientGateway =
         !attempt.parsed &&
         (attempt.res.status === 502 ||
@@ -486,7 +559,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
       if (isTransientGateway) {
         setAnalysisPhase('Reconectando ao servidor de verificação morfológica...');
         await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        if (isStaleRequest()) return;
         attempt = await sendIdentifyRequest();
+        if (isStaleRequest()) return;
       }
 
       if (!attempt.parsed) {
@@ -495,21 +570,40 @@ export const ScanView: React.FC<ScanViewProps> = ({
             'A foto enviada é muito grande. Tente capturar novamente ou escolher outra imagem.'
           );
         }
-        if (attempt.res.status === 504 || attempt.res.status === 502) {
+        setCanRetryCurrentImage(true);
+        if (attempt.res.status === 504 || attempt.res.status === 502 || attempt.res.status === 503) {
           throw new Error(
-            'O tempo limite de resposta foi atingido durante a análise. Tente enviar a foto novamente.'
+            'O servidor está temporariamente sobrecarregado ou atingiu o tempo limite. Sua imagem foi mantida — toque em "Tentar novamente".'
           );
         }
         throw new Error(
-          'O servidor de verificação está temporariamente indisponível ou retornou uma resposta inválida. Aguarde alguns segundos e tente novamente.'
+          'O servidor de verificação está temporariamente indisponível. Sua imagem foi mantida — aguarde alguns segundos e toque em "Tentar novamente".'
         );
       }
 
       const data = attempt.parsed;
 
+      // Strict stateless response isolation: discard if requestId or userId does not match this exact session/request
+      if (
+        (data.requestId && data.requestId !== currentRequestId) ||
+        (data.userId && data.userId !== originAccountId)
+      ) {
+        return;
+      }
+
       if (!attempt.res.ok) {
+        if (
+          data.retryable ||
+          attempt.res.status === 429 ||
+          attempt.res.status === 502 ||
+          attempt.res.status === 503 ||
+          attempt.res.status === 504
+        ) {
+          setCanRetryCurrentImage(true);
+        }
         throw new Error(
-          data.error || 'Não foi possível concluir a verificação. Tente novamente.'
+          data.error ||
+            'Falha temporária ao concluir a verificação. Sua foto foi mantida — toque em "Tentar novamente".'
         );
       }
 
@@ -540,20 +634,24 @@ export const ScanView: React.FC<ScanViewProps> = ({
         }
 
         setVerificationReport({
+          requestId: currentRequestId,
+          userId: originAccountId,
           verificationResult: 'erro de verificação',
           catalogStatus: 'Não catalogado',
           analyzedPart: data.analyzedPart || data.materialType || 'Não identificada nos PDFs',
+          apparentState: data.apparentState,
           confidence: data.confidence || 'Incompatível',
           imageQuality: data.imageQuality,
           morphologicalJustification: data.morphologicalJustification,
           differentialComparison: data.differentialComparison,
+          candidateComparisons: data.candidateComparisons,
           pdfEvidence:
             data.pdfEvidence ||
             data.notPlantReason ||
             'A amostra enviada não apresenta correspondência verificável com nenhuma das 7 espécies do banco principal.',
           limitations:
             data.limitations ||
-            'Nenhuma catalogação foi efetuada no acervo principal. Envie uma foto do ramo da espécie (folhas, flores ou frutos) e consulte os herbários digitais integrados (speciesLink, Jabot e Reflora).',
+            'Nenhuma catalogação foi efetuada no acervo principal. Envie uma foto mais nítida ou do ramo da espécie (folhas, flores ou frutos) e consulte os herbários digitais integrados (speciesLink, Jabot e Reflora).',
           seedTable: data.seedTable,
           fabaceaeFallback: data.fabaceaeFallback,
         });
@@ -632,18 +730,29 @@ export const ScanView: React.FC<ScanViewProps> = ({
           };
 
       const galleryThumb = await compressImageToDataUrl(compressedDataUrl, 720, 0.78);
-      clearScanState(accountId);
-      onSpeciesIdentified(resolvedSpecies, galleryThumb);
+      if (isStaleRequest()) return;
+      clearScanState(originAccountId);
+      onSpeciesIdentified(resolvedSpecies, galleryThumb, originAccountId, currentRequestId);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
+      if (isStaleRequest()) return;
+      const isAbortTimeout =
+        err instanceof DOMException
+          ? err.name === 'AbortError'
+          : err instanceof Error && err.name === 'AbortError';
+      setCanRetryCurrentImage(true);
+      const msg = isAbortTimeout
+        ? 'Tempo limite excedido ao processar a imagem durante pico de uso simultâneo. Sua foto foi mantida — toque em "Tentar novamente".'
+        : err instanceof Error
           ? err.message
-          : 'Erro de conexão ao verificar a amostra. Verifique sua internet.';
+          : 'Falha temporária de conexão ao verificar a amostra. Sua foto foi mantida — toque em "Tentar novamente".';
       setErrorMsg(msg);
     } finally {
       window.clearTimeout(phaseTimer);
-      setIsAnalyzing(false);
-      setAnalysisPhase('');
+      if (activeAnalysisRequestIdRef.current === currentRequestId) {
+        isAnalyzingRef.current = false;
+        setIsAnalyzing(false);
+        setAnalysisPhase('');
+      }
     }
   };
 
@@ -684,6 +793,10 @@ export const ScanView: React.FC<ScanViewProps> = ({
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isAnalyzing || isAnalyzingRef.current) {
+      e.target.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -702,8 +815,15 @@ export const ScanView: React.FC<ScanViewProps> = ({
   };
 
   const handleRetake = () => {
+    if (isAnalyzing || isAnalyzingRef.current) return;
+    activeAnalysisRequestIdRef.current = null;
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
     setCapturedImage(null);
     setErrorMsg(null);
+    setCanRetryCurrentImage(false);
     setVerificationReport(null);
     resetExternalSearchState();
     setPhotoGuideOpen(true);
@@ -1013,26 +1133,26 @@ export const ScanView: React.FC<ScanViewProps> = ({
               </button>
             </>
           ) : (
-            !isAnalyzing && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleRetake}
-                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Nova foto</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#221B15] border border-[#433326] hover:border-[#55B237] text-[#F4F3EE] font-display font-bold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ImagePlus className="w-4 h-4 text-[#55B237]" />
-                  <span>Enviar outra</span>
-                </button>
-              </>
-            )
+            <>
+              <button
+                type="button"
+                onClick={handleRetake}
+                disabled={isAnalyzing}
+                className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-45 disabled:cursor-not-allowed text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Nova foto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isAnalyzing}
+                className="flex-1 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#221B15] border border-[#433326] hover:border-[#55B237] disabled:opacity-45 disabled:cursor-not-allowed text-[#F4F3EE] font-display font-bold text-xs uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ImagePlus className="w-4 h-4 text-[#55B237]" />
+                <span>Enviar outra</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -1132,6 +1252,12 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 <dt className="font-bold text-[#EFE6D9]">Parte(s) analisada(s):</dt>
                 <dd className="text-[#E2D8CA]">{verificationReport.analyzedPart}</dd>
               </div>
+              {verificationReport.apparentState && (
+                <div>
+                  <dt className="font-bold text-[#EFE6D9]">Estado aparente:</dt>
+                  <dd className="text-[#E2D8CA]">{verificationReport.apparentState}</dd>
+                </div>
+              )}
               <div>
                 <dt className="font-bold text-[#EFE6D9]">Nível de confiança:</dt>
                 <dd className="text-[#F6D086] font-semibold">{verificationReport.confidence}</dd>
@@ -1143,6 +1269,46 @@ export const ScanView: React.FC<ScanViewProps> = ({
                 </div>
               )}
             </dl>
+
+            {/* 2–3 Espécies Candidatas Mais Prováveis e Diferenças Morfológicas */}
+            {verificationReport.candidateComparisons &&
+              verificationReport.candidateComparisons.length > 0 && (
+                <div className="rounded-2xl bg-[#1F1A14] border-2 border-[#B3863B]/80 p-3.5 space-y-2.5 shadow-md">
+                  <div className="space-y-0.5 pb-2 border-b border-[#4A3820]">
+                    <h3 className="font-display text-xs font-extrabold tracking-[0.06em] text-[#F6D086] uppercase">
+                      Espécies candidatas mais prováveis ({verificationReport.candidateComparisons.length})
+                    </h3>
+                    <p className="text-[11px] text-[#E5D7BE] leading-snug">
+                      Nenhuma espécie foi forçada devido à limitação visual ou proximidade morfológica. Compare as diferenças abaixo e envie uma nova foto mais nítida:
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {verificationReport.candidateComparisons.map((cand, idx) => (
+                      <div
+                        key={`${cand.scientificName}-${idx}`}
+                        className="rounded-xl bg-[#16120E] border border-[#523E23] p-2.5 space-y-1 text-[11px] leading-relaxed"
+                      >
+                        <p className="font-display font-bold text-[#F6D086]">
+                          {idx + 1}. <em className="italic">{cand.scientificName}</em>
+                          {cand.popularName ? (
+                            <span className="font-normal text-[#EFE6D9]">
+                              {' '}— {cand.popularName}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[#E2D8CA]">
+                          <strong className="text-[#F7F6F2]">Semelhança observada:</strong>{' '}
+                          {cand.similarityReason}
+                        </p>
+                        <p className="text-[#D8CCB9]">
+                          <strong className="text-[#8CE05F]">Diferenças morfológicas decisivas:</strong>{' '}
+                          {cand.keyDifferences}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
             {/* Comparação Cruzada com Portais Autorizados (Reflora / Jabot / speciesLink) */}
             {verificationReport.fabaceaeFallback?.portalComparison && (
@@ -1903,19 +2069,34 @@ export const ScanView: React.FC<ScanViewProps> = ({
           </section>
         )}
 
-        {/* Network Error Alert (never shows AI quota/Settings > Secrets message) */}
+        {/* Temporary Failure / Timeout Alert with Retry Without Losing Captured Image */}
         {errorMsg && (
           <div
             role="alert"
-            className="mt-4 rounded-2xl bg-[#272013] border border-[#8A6728] p-4 flex items-start gap-3"
+            className="mt-4 rounded-2xl bg-[#272013] border-2 border-[#A67C2E] p-4 space-y-3 shadow-md"
           >
-            <AlertCircle className="w-5 h-5 text-[#F6D086] shrink-0 mt-0.5" />
-            <div className="text-xs leading-relaxed">
-              <p className="font-semibold text-[#F7F6F2]">
-                Não foi possível enviar a imagem agora
-              </p>
-              <p className="mt-0.5 text-[#E5D7BE]">{errorMsg}</p>
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-[#F6D086] shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed min-w-0">
+                <p className="font-semibold text-[#F7F6F2]">
+                  Falha temporária na análise da imagem
+                </p>
+                <p className="mt-0.5 text-[#E5D7BE]">{errorMsg}</p>
+              </div>
             </div>
+            {capturedImage && canRetryCurrentImage && (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <button
+                  type="button"
+                  disabled={isAnalyzing}
+                  onClick={() => void runIdentification(capturedImage)}
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-45 disabled:cursor-not-allowed text-[#111311] font-display font-extrabold text-xs uppercase tracking-[0.05em] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isAnalyzing ? 'animate-spin' : ''}`} />
+                  <span>Tentar novamente</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

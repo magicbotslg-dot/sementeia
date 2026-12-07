@@ -163,14 +163,25 @@ export interface FabaceaeFallbackInfo {
   portalComparison?: PortalComparisonResult;
 }
 
+export interface CandidateSpeciesComparison {
+  scientificName: string;
+  popularName?: string;
+  similarityReason: string;
+  keyDifferences: string;
+}
+
 export interface VerificationFailureReport {
+  requestId?: string;
+  userId?: string;
   verificationResult: string;
   catalogStatus: 'Não catalogado';
   analyzedPart: string;
+  apparentState?: string;
   confidence: string;
   imageQuality?: string;
   morphologicalJustification?: string;
   differentialComparison?: string;
+  candidateComparisons?: CandidateSpeciesComparison[];
   pdfEvidence: string;
   limitations: string;
   seedTable?: SeedCharacteristicsTable;
@@ -178,16 +189,21 @@ export interface VerificationFailureReport {
 }
 
 export interface IdentifyApiResponse {
+  requestId?: string;
+  userId?: string;
+  retryable?: boolean;
   isMatchedSeed: boolean;
   isPlantMaterial: boolean;
   notPlantReason?: string;
   verificationResult: string;
   catalogStatus: 'Catalogado' | 'Não catalogado';
   analyzedPart: string;
+  apparentState?: string;
   confidence: string;
   imageQuality?: string;
   morphologicalJustification?: string;
   differentialComparison?: string;
+  candidateComparisons?: CandidateSpeciesComparison[];
   pdfEvidence: string;
   limitations: string;
   seedTable?: SeedCharacteristicsTable;

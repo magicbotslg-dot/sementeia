@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -24,6 +25,7 @@ import {
   queryJabotFabaceae,
 } from './data/fabaceaePortalFallback.ts';
 import type {
+  CandidateSpeciesComparison,
   PortalComparisonResult,
   PortalMatchedHypothesis,
 } from './src/types/species.ts';
@@ -39,6 +41,7 @@ import {
   type AddSpeciesPayload,
 } from './data/databaseRepository.ts';
 import {
+  SAFE_ACCOUNT_ID_RE,
   addPersonalSpecies,
   addPersonalSpeciesPlate,
   authenticateAccount,
@@ -52,6 +55,8 @@ import {
   isOwnerEnvPasswordConfigured,
   registerStandardAccount,
   revokeSessionToken,
+  runAccountMutation,
+  runIndexMutation,
   savePersonalGalleryEntry,
   updatePersonalSettings,
   updatePersonalSpecies,
@@ -146,8 +151,66 @@ interface CatalogSummaryItem {
 interface IdentifyRequestBody {
   imageBase64?: string;
   mimeType?: string;
+  requestId?: string;
+  userId?: string;
   arboretumCatalog?: CatalogSummaryItem[];
   enabledDatabases?: string[];
+}
+
+// Bounded concurrency limiter for simultaneous /api/identify AI requests so peaks
+// queue gracefully with a controlled timeout instead of overloading the server.
+const MAX_CONCURRENT_IDENTIFY = 6;
+const MAX_QUEUED_IDENTIFY = 12;
+const IDENTIFY_QUEUE_TIMEOUT_MS = 12_000;
+let activeIdentifyCount = 0;
+const identifyWaitQueue: Array<{
+  grant: () => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}> = [];
+
+async function withIdentifyConcurrencySlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeIdentifyCount >= MAX_CONCURRENT_IDENTIFY) {
+    if (identifyWaitQueue.length >= MAX_QUEUED_IDENTIFY) {
+      throw new Error('503 OVERLOADED: pico de análises simultâneas no momento.');
+    }
+    await new Promise<void>((resolve, reject) => {
+      const entry = {
+        grant: () => {
+          clearTimeout(entry.timer);
+          resolve();
+        },
+        reject,
+        timer: setTimeout(() => {
+          const idx = identifyWaitQueue.indexOf(entry);
+          if (idx !== -1) identifyWaitQueue.splice(idx, 1);
+          reject(new Error('504 TIMEOUT: fila de análises simultâneas excedeu o tempo limite.'));
+        }, IDENTIFY_QUEUE_TIMEOUT_MS),
+      };
+      identifyWaitQueue.push(entry);
+    });
+  }
+
+  activeIdentifyCount += 1;
+  try {
+    return await task();
+  } finally {
+    activeIdentifyCount = Math.max(0, activeIdentifyCount - 1);
+    const next = identifyWaitQueue.shift();
+    if (next) {
+      next.grant();
+    }
+  }
+}
+
+function sanitizeRequestId(raw: unknown): string {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^[A-Za-z0-9_-]{4,80}$/.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return `req_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
 }
 
 function getReferencePdfFiles(): string[] {
@@ -542,17 +605,20 @@ app.get('/api/auth/status', (req, res) => {
   });
 });
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
     const displayName =
       typeof req.body?.displayName === 'string' ? req.body.displayName : username;
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = registerStandardAccount(__dirname, {
-      username,
-      displayName,
-      password,
-    });
+    const result = await runIndexMutation(() =>
+      registerStandardAccount(__dirname, {
+        username,
+        displayName,
+        password,
+      })
+    );
     res.status(201).json(result);
   } catch (err: unknown) {
     res.status(400).json({
@@ -562,6 +628,7 @@ app.post('/api/auth/register', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -574,7 +641,8 @@ app.post('/api/auth/login', (req, res) => {
   }
 });
 
-app.post('/api/auth/claim-owner', (req, res) => {
+app.post('/api/auth/claim-owner', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     if (isOwnerConfigured(__dirname)) {
       res.status(409).json({
@@ -585,7 +653,9 @@ app.post('/api/auth/claim-owner', (req, res) => {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const displayName =
       typeof req.body?.displayName === 'string' ? req.body.displayName : undefined;
-    const result = claimOwnerAccount(__dirname, password, displayName);
+    const result = await runIndexMutation(() =>
+      claimOwnerAccount(__dirname, password, displayName)
+    );
     res.status(201).json(result);
   } catch (err: unknown) {
     res.status(400).json({
@@ -598,6 +668,7 @@ app.post('/api/auth/claim-owner', (req, res) => {
 });
 
 app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const token = extractBearerToken(req);
   if (token) {
     revokeSessionToken(token);
@@ -605,7 +676,7 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-// === CAIXA INDIVIDUAL DO USUÁRIO (100% ISOLADA POR ACCOUNT ID) ===
+// === CAIXA INDIVIDUAL DO USUÁRIO (100% ISOLADA POR ACCOUNT ID COM LOCK POR USUÁRIO) ===
 
 app.get('/api/account/workspace', requireAuth, (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -613,6 +684,7 @@ app.get('/api/account/workspace', requireAuth, (req, res) => {
   const workspace = getAccountWorkspace(__dirname, account.accountId);
   res.json({
     account,
+    userId: account.accountId,
     personalSpecies: workspace.personalSpecies,
     gallery: workspace.gallery,
     arboretumWhatsApp: workspace.arboretumWhatsApp,
@@ -620,12 +692,15 @@ app.get('/api/account/workspace', requireAuth, (req, res) => {
   });
 });
 
-app.post('/api/account/species', requireAuth, (req, res) => {
+app.post('/api/account/species', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const account = (req as AuthenticatedRequest).authAccount!;
     const payload = req.body as PersonalSpeciesPayload;
-    const species = addPersonalSpecies(__dirname, account.accountId, payload);
-    res.status(201).json({ ok: true, species });
+    const species = await runAccountMutation(account.accountId, () =>
+      addPersonalSpecies(__dirname, account.accountId, payload)
+    );
+    res.status(201).json({ ok: true, userId: account.accountId, species });
   } catch (err: unknown) {
     res.status(400).json({
       error:
@@ -636,13 +711,16 @@ app.post('/api/account/species', requireAuth, (req, res) => {
   }
 });
 
-app.put('/api/account/species/:id', requireAuth, (req, res) => {
+app.put('/api/account/species/:id', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const account = (req as AuthenticatedRequest).authAccount!;
     const speciesId = String(req.params.id || '').trim();
     const payload = req.body as Partial<PersonalSpeciesPayload>;
-    const species = updatePersonalSpecies(__dirname, account.accountId, speciesId, payload);
-    res.json({ ok: true, species });
+    const species = await runAccountMutation(account.accountId, () =>
+      updatePersonalSpecies(__dirname, account.accountId, speciesId, payload)
+    );
+    res.json({ ok: true, userId: account.accountId, species });
   } catch (err: unknown) {
     res.status(400).json({
       error:
@@ -653,18 +731,22 @@ app.put('/api/account/species/:id', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/account/species/:id', requireAuth, (req, res) => {
+app.delete('/api/account/species/:id', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const account = (req as AuthenticatedRequest).authAccount!;
   const speciesId = String(req.params.id || '').trim();
-  const removed = deletePersonalSpecies(__dirname, account.accountId, speciesId);
+  const removed = await runAccountMutation(account.accountId, () =>
+    deletePersonalSpecies(__dirname, account.accountId, speciesId)
+  );
   if (!removed) {
     res.status(404).json({ error: 'Espécie não encontrada no seu Banco Pessoal.' });
     return;
   }
-  res.json({ ok: true, removedId: speciesId });
+  res.json({ ok: true, userId: account.accountId, removedId: speciesId });
 });
 
-app.post('/api/account/species/:id/plates', requireAuth, (req, res) => {
+app.post('/api/account/species/:id/plates', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const account = (req as AuthenticatedRequest).authAccount!;
     const speciesId = String(req.params.id || '').trim();
@@ -677,12 +759,14 @@ app.post('/api/account/species/:id/plates', requireAuth, (req, res) => {
       res.status(400).json({ error: 'Envie uma imagem válida para sua espécie pessoal.' });
       return;
     }
-    const plate = addPersonalSpeciesPlate(__dirname, account.accountId, speciesId, {
-      imageBase64,
-      part,
-      caption,
-    });
-    res.status(201).json({ ok: true, plate });
+    const plate = await runAccountMutation(account.accountId, () =>
+      addPersonalSpeciesPlate(__dirname, account.accountId, speciesId, {
+        imageBase64,
+        part,
+        caption,
+      })
+    );
+    res.status(201).json({ ok: true, userId: account.accountId, plate });
   } catch (err: unknown) {
     res.status(400).json({
       error:
@@ -691,41 +775,60 @@ app.post('/api/account/species/:id/plates', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/account/species/:id/plates/:plateId', requireAuth, (req, res) => {
+app.delete('/api/account/species/:id/plates/:plateId', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const account = (req as AuthenticatedRequest).authAccount!;
   const speciesId = String(req.params.id || '').trim();
   const plateId = String(req.params.plateId || '').trim();
-  const removed = deletePersonalSpeciesPlate(
-    __dirname,
-    account.accountId,
-    speciesId,
-    plateId
+  const removed = await runAccountMutation(account.accountId, () =>
+    deletePersonalSpeciesPlate(__dirname, account.accountId, speciesId, plateId)
   );
   if (!removed) {
     res.status(404).json({ error: 'Imagem não encontrada no seu Banco Pessoal.' });
     return;
   }
-  res.json({ ok: true, removedPlateId: plateId });
+  res.json({ ok: true, userId: account.accountId, removedPlateId: plateId });
 });
 
-app.post('/api/account/gallery', requireAuth, (req, res) => {
+app.post('/api/account/gallery', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const account = (req as AuthenticatedRequest).authAccount!;
-    const { species, capturedImage, materialType } = req.body as {
+    const { species, capturedImage, materialType, userId, requestId } = req.body as {
       species?: Record<string, unknown>;
       capturedImage?: string;
       materialType?: string;
+      userId?: string;
+      requestId?: string;
     };
+    if (
+      typeof userId === 'string' &&
+      userId.trim() &&
+      userId.trim() !== account.accountId
+    ) {
+      res.status(403).json({
+        error:
+          'Sessão alterada: este registro pertence a outra conta e não foi gravado para evitar mistura de dados.',
+      });
+      return;
+    }
     if (!species || !capturedImage) {
       res.status(400).json({ error: 'Espécie e imagem são obrigatórias para a Minha Galeria.' });
       return;
     }
-    const entry = savePersonalGalleryEntry(__dirname, account.accountId, {
-      species,
-      capturedImage,
-      materialType,
+    const entry = await runAccountMutation(account.accountId, () =>
+      savePersonalGalleryEntry(__dirname, account.accountId, {
+        species,
+        capturedImage,
+        materialType,
+      })
+    );
+    res.status(201).json({
+      ok: true,
+      userId: account.accountId,
+      requestId: typeof requestId === 'string' ? requestId.trim() : undefined,
+      entry,
     });
-    res.status(201).json({ ok: true, entry });
   } catch (err: unknown) {
     res.status(400).json({
       error:
@@ -736,26 +839,33 @@ app.post('/api/account/gallery', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/account/gallery/:entryId', requireAuth, (req, res) => {
+app.delete('/api/account/gallery/:entryId', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const account = (req as AuthenticatedRequest).authAccount!;
   const entryId = String(req.params.entryId || '').trim();
-  const removed = deletePersonalGalleryEntry(__dirname, account.accountId, entryId);
+  const removed = await runAccountMutation(account.accountId, () =>
+    deletePersonalGalleryEntry(__dirname, account.accountId, entryId)
+  );
   if (!removed) {
     res.status(404).json({ error: 'Registro não encontrado na sua Minha Galeria.' });
     return;
   }
-  res.json({ ok: true, removedEntryId: entryId });
+  res.json({ ok: true, userId: account.accountId, removedEntryId: entryId });
 });
 
-app.put('/api/account/settings', requireAuth, (req, res) => {
+app.put('/api/account/settings', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   try {
     const account = (req as AuthenticatedRequest).authAccount!;
-    const workspace = updatePersonalSettings(__dirname, account.accountId, {
-      arboretumWhatsApp: req.body?.arboretumWhatsApp,
-      databaseSources: req.body?.databaseSources,
-    });
+    const workspace = await runAccountMutation(account.accountId, () =>
+      updatePersonalSettings(__dirname, account.accountId, {
+        arboretumWhatsApp: req.body?.arboretumWhatsApp,
+        databaseSources: req.body?.databaseSources,
+      })
+    );
     res.json({
       ok: true,
+      userId: account.accountId,
       arboretumWhatsApp: workspace.arboretumWhatsApp,
       databaseSources: workspace.databaseSources,
     });
@@ -1064,12 +1174,36 @@ app.post('/api/jabot-fabaceae/query', async (req, res) => {
 });
 
 app.post('/api/identify', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const body = (req.body || {}) as IdentifyRequestBody;
+  const requestId = sanitizeRequestId(body.requestId);
+
+  // Bind every stateless analysis strictly to the authenticated session accountId when present
+  const bearerToken = extractBearerToken(req);
+  const verifiedAccount = verifySessionToken(__dirname, bearerToken);
+  const rawBodyUserId = typeof body.userId === 'string' ? body.userId.trim() : '';
+
+  if (verifiedAccount && rawBodyUserId && rawBodyUserId !== verifiedAccount.accountId) {
+    res.status(403).json({
+      requestId,
+      userId: verifiedAccount.accountId,
+      error:
+        'Sessão alterada durante o envio. Envie a foto novamente na conta ativa para manter o isolamento dos seus dados.',
+    });
+    return;
+  }
+
+  const resolvedUserId =
+    verifiedAccount?.accountId ||
+    (SAFE_ACCOUNT_ID_RE.test(rawBodyUserId) ? rawBodyUserId : '');
+
   try {
-    const body = req.body as IdentifyRequestBody;
     const { imageBase64, mimeType, arboretumCatalog = [] } = body;
 
     if (!imageBase64 || typeof imageBase64 !== 'string') {
       res.status(400).json({
+        requestId,
+        userId: resolvedUserId,
         error:
           'Imagem não enviada. Nenhuma catalogação pode ser realizada sem o envio prévio de uma imagem.',
       });
@@ -1087,6 +1221,8 @@ app.post('/api/identify', async (req, res) => {
 
     if (cleanBase64.length > 14 * 1024 * 1024) {
       res.status(413).json({
+        requestId,
+        userId: resolvedUserId,
         error:
           'A imagem é muito grande. Tente capturar novamente ou escolher uma foto menor.',
       });
@@ -1098,6 +1234,8 @@ app.post('/api/identify', async (req, res) => {
 
     if (pdfFiles.length === 0 && preloadedProfiles.length === 0) {
       res.json({
+        requestId,
+        userId: resolvedUserId,
         isMatchedSeed: false,
         isPlantMaterial: false,
         verificationResult: 'erro de verificação',
@@ -1144,7 +1282,7 @@ app.post('/api/identify', async (req, res) => {
     const uploadedBuffer = Buffer.from(cleanBase64, 'base64');
 
     // Helper: Execute Stage 2 live search on the authorized Fabaceae portals/links
-    // instead of ever surfacing a technical API quota / Settings > Secrets error box.
+    // when AI key is absent or in quota cooldown (without losing requestId/userId binding).
     const sendLiveAuthorizedPortalsFallback = async () => {
       const analyzedPartText =
         'Semente, folha ou flor enviada (sem correspondência direta no Banco de Dados principal)';
@@ -1159,6 +1297,8 @@ app.post('/api/identify', async (req, res) => {
       const observedTable = buildLocalObservedSeedTable(localVisual, analyzedPartText);
 
       res.json({
+        requestId,
+        userId: resolvedUserId,
         isMatchedSeed: false,
         isPlantMaterial: true,
         verificationResult: 'erro de verificação',
@@ -1171,9 +1311,9 @@ app.post('/api/identify', async (req, res) => {
         differentialComparison:
           'Compare diretamente formato/contorno, presença de pleurograma, posição do hilo, textura do tegumento e proporção contra as pranchas oficiais da família FABACEAE nos portais autorizados abaixo.',
         pdfEvidence:
-          'A semente, folha ou flor enviada não pôde ser confirmada com alta segurança em nenhuma das 7 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata, Melanoxylon brauna, Macrolobium latifolium e Dalbergia nigra). Acione o botão "Pedir identificação nos sites autorizados (FABACEAE)" para consultar ao vivo arbo.jbrj.gov.br (com Família = FABACEAE e código de verificação), specieslink.net / ++speciesLink network e reflora.jbrj.gov.br.',
+          'A semente, folha ou flor enviada não pôde ser confirmada com alta segurança em nenhuma das 7 espécies do Banco de Dados principal (Enterolobium contortisiliquum, Schizolobium parahyba, Enterolobium glaziovii, Paubrasilia echinata, Melanoxylon brauna, Macrolobium latifolium e Dalbergia nigra). Acione o botão "Consultar herbários digitais" para consultar ao vivo arbo.jbrj.gov.br (com Família = FABACEAE e código de verificação), specieslink.net / ++speciesLink network e reflora.jbrj.gov.br.',
         limitations:
-          'Nenhuma catalogação foi adicionada à Minha Galeria. Utilize o botão "Pedir identificação nos sites autorizados (FABACEAE)" acima para iniciar a consulta filtrada por FABACEAE com o código de verificação oficial, ou envie uma nova foto sobre folha A4 branca limpa, tirada de cima (visão superior) e bem focada.',
+          'Nenhuma catalogação foi adicionada à Minha Galeria. Utilize a consulta nos portais autorizados filtrada por FABACEAE ou envie uma nova foto sobre folha A4 branca limpa, tirada de cima (visão superior) e bem focada.',
         seedTable: observedTable,
         fabaceaeFallback,
         notPlantReason: '',
@@ -1222,6 +1362,8 @@ app.post('/api/identify', async (req, res) => {
         const directDifferential = profile.differentialDiagnosis;
 
         res.json({
+          requestId,
+          userId: resolvedUserId,
           isMatchedSeed: true,
           isPlantMaterial: true,
           verificationResult: profile.scientificName,
@@ -1394,21 +1536,23 @@ ETAPA 3 — CRITÉRIO RÍGIDO DE CONFIANÇA E FORMATO CLARO DE RESPOSTA
    - \`differentialComparison\`: diferenciação rápida e prática em relação às espécies mais parecidas do banco (2 a 3 frases objetivas) para evitar confusão em campo.
    - \`pdfEvidence\`: resumo técnico objetivo da comparação cruzada com o banco oficial e fontes da Hiléia Baiana.`;
 
-    const promptText = `Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
+    const promptText = `Requisição stateless independente (ID: ${requestId}) — analise EXCLUSIVAMENTE a imagem atual enviada abaixo, sem pressupor histórico anterior.
+Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
 IDs locais: ${catalogListText}
 
-A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/fruto/exsicata). Execute rigorosamente o protocolo de PRECISÃO EXTREMA em 3 etapas:
-1) Extraia primeiro \`imageQuality\` e todos os 5 blocos de \`extractedMorphology\` diretamente da estrutura visível na foto (para sementes: formato, cor, textura, hilo/pleurograma/ala e proporção; para ramos/folhas/flores/frutos: filotaxia, tipo de folha, folíolos, nervuras, glândulas/estípulas/flores/vagens e proporção). NUNCA marque "Insuficiente" apenas por ser ramo/folha sem semente;
-2) Compare ponto a ponto com todas as 7 espécies oficiais (sementes e também ramos/folhas/flores/frutos descritos no perfil) e elimine espécies divergentes;
-3) Só confirme (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`) se houver alta compatibilidade morfológica comprovada com uma das 7 espécies oficiais. Caso não corresponda com segurança ao banco oficial, retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\` fornecendo a análise morfológica completa (inclusive de ramos/folhas), a melhor hipótese taxonômica em \`fabaceaeCandidate\`, e em \`fabaceaeHypotheses\` até 3 nomes científicos binomiais de espécies brasileiras da família FABACEAE (fora das 7 oficiais) morfologicamente mais plausíveis para que o sistema busque e compare ao vivo registros e exsicatas reais no Reflora (JBRJ), Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
+A ÚLTIMA imagem é a FOTO ATUAL DO USUÁRIO (semente OU ramo/folha/flor/fruto/exsicata). Siga rigorosamente esta ordem interna ANTES de emitir qualquer classificação:
+a) Extraia primeiro \`imageQuality\` e todos os 6 blocos de \`extractedMorphology\` diretamente da imagem atual: formato e contorno, proporção, coloração predominante e manchas, textura e brilho do tegumento, presença/formato de hilo ou pleurograma (ou estruturas foliares/reprodutivas) e estado aparente (fresca, seca/ressecada ou indeterminada). NUNCA marque "Insuficiente" apenas por ser ramo/folha sem semente;
+b) Compare esses traços ponto a ponto com todas as 7 espécies cadastradas no banco oficial (Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra) e com as pranchas de referência anexadas;
+c) Se a foto estiver borrada, com sombra excessiva, fora de foco ou sem ângulo suficiente para distinguir espécies semelhantes (ou houver ambiguidade entre 2 ou mais espécies), NÃO force uma identificação definitiva: retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`, informe claramente a limitação da imagem em \`imageQuality\` e \`limitations\`, preencha \`candidateComparisons\` com as 2 ou 3 espécies candidatas mais prováveis destacando suas diferenças morfológicas decisivas e solicite uma nova foto mais nítida. Além disso, para espécies de FABACEAE fora do banco oficial, preencha \`fabaceaeCandidate\` e até 3 nomes binomiais brasileiros em \`fabaceaeHypotheses\` para comparação nos portais Reflora, Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
 
-    const runModelCall = async (model: string) =>
-      ai.models.generateContent({
+    const runModelCall = async (model: string) => {
+      const isGemini4Model = model.startsWith('gemini-4');
+      return ai.models.generateContent({
         model,
         contents: {
           parts: [
             ...referenceParts,
-            { text: '[FOTO DO USUÁRIO PARA ANÁLISE DE PRECISÃO EXTREMA]:' },
+            { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId}]:` },
             {
               inlineData: {
                 mimeType: validMime,
@@ -1421,6 +1565,10 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
         config: {
           systemInstruction,
           thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+          seed: 42,
+          // Per Gemini API SDK guidance: apply low temperature (0.1) on Gemini 3 models;
+          // omit deprecated sampling parameters on Gemini 4 models (using seed + ThinkingLevel.HIGH).
+          ...(isGemini4Model ? {} : { temperature: 0.1 }),
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -1433,7 +1581,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
               extractedMorphology: {
                 type: Type.OBJECT,
                 description:
-                  'Etapa 1 obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 5 conjuntos de caracteres morfológicos visíveis na foto do usuário (semente OU ramo/folhagem/flor/fruto).',
+                  'Etapa (a) obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 6 conjuntos de caracteres morfológicos visíveis na imagem atual.',
                 properties: {
                   shapeContour: {
                     type: Type.STRING,
@@ -1443,22 +1591,27 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
                   colorPattern: {
                     type: Type.STRING,
                     description:
-                      'Coloração exata e padrões visíveis na semente ou na folhagem/ramo/flor/vagem (tons, manchas, estrias, brilho ou opacidade).',
+                      'Coloração predominante exata, manchas, estrias ou padrões visíveis na semente ou na folhagem/ramo/flor/vagem.',
                   },
                   tegumentTexture: {
                     type: Type.STRING,
                     description:
-                      'Textura do tegumento da semente (lisa, polida, rugosa, sulcada, estriada) OU textura foliar/nervação/superfície do ramo e vagem (coriácea, membranácea, nervuras, pilosidade).',
+                      'Textura e brilho do tegumento da semente (lisa, polida, lustrosa, fosca, rugosa, sulcada, estriada) OU textura foliar/nervação/superfície do ramo e vagem.',
                   },
                   fabaceaeStructures: {
                     type: Type.STRING,
                     description:
-                      'Estruturas diagnósticas de Fabaceae visíveis: na semente (hilo, pleurograma, arilo, micrópila, bico de inserção, ala/endocarpo) OU no ramo/folha (pulvino, raque, glândulas/nectários, estípulas, acúleos, flores ou vagens).',
+                      'Presença e formato de hilo, pleurograma, arilo, micrópila, bico de inserção ou ala/endocarpo na semente OU pulvino, raque, glândulas/nectários, estípulas, acúleos, flores ou vagens no ramo.',
                   },
                   proportionScale: {
                     type: Type.STRING,
                     description:
                       'Proporção/dimensões estimadas da semente ou número/tamanho de pinas e folíolos do ramo com base na referência do fundo.',
+                  },
+                  apparentState: {
+                    type: Type.STRING,
+                    description:
+                      'Estado aparente da amostra: "Fresca", "Seca / ressecada", "Exsicata / herborizada" ou "Indeterminado" com breve justificativa visual.',
                   },
                 },
                 required: [
@@ -1467,12 +1620,13 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
                   'tegumentTexture',
                   'fabaceaeStructures',
                   'proportionScale',
+                  'apparentState',
                 ],
               },
               isMatchedSeed: {
                 type: Type.BOOLEAN,
                 description:
-                  'true APENAS quando houver alta compatibilidade morfológica comprovada (confiança Alta ou Média-alta e qualidade de imagem suficiente) com exatamente uma das 7 espécies do banco principal; false em qualquer caso de dúvida, compatibilidade parcial, foto ilegível ou espécie fora do banco.',
+                  'true APENAS quando houver alta compatibilidade morfológica comprovada (confiança Alta ou Média-alta e qualidade de imagem suficiente) com exatamente uma das 7 espécies do banco principal; false em qualquer caso de dúvida, compatibilidade parcial, foto borrada/sombreada/sem ângulo suficiente ou espécie fora do banco.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
@@ -1502,12 +1656,34 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
               morphologicalJustification: {
                 type: Type.STRING,
                 description:
-                  'Justificativa morfológica detalhada em linguagem clara: descreva exatamente os traços visíveis da semente OU do ramo/folhagem (filotaxia, tipo de folha, folíolos, nervuras, flores ou vagens) que confirmaram a espécie ou que orientam a busca taxonômica em Fabaceae.',
+                  'Justificativa morfológica detalhada em linguagem clara: descreva exatamente os traços visíveis da semente OU do ramo/folhagem que confirmaram a espécie ou que impediram confirmação definitiva.',
               },
               differentialComparison: {
                 type: Type.STRING,
                 description:
                   'Diferenciação rápida em relação às espécies mais parecidas do banco (comparando caracteres de semente ou folha/ramo/fruto) para evitar confusão em campo.',
+              },
+              candidateComparisons: {
+                type: Type.ARRAY,
+                description:
+                  'Quando isMatchedSeed for false (especialmente se a foto estiver borrada, com sombra, fora de foco, sem ângulo suficiente ou ambígua entre espécies semelhantes), liste as 2 ou 3 espécies candidatas mais prováveis do banco ou de Fabaceae com o motivo da semelhança e as diferenças morfológicas decisivas entre elas.',
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    scientificName: { type: Type.STRING },
+                    popularName: { type: Type.STRING },
+                    similarityReason: {
+                      type: Type.STRING,
+                      description: 'Quais traços visíveis na foto lembram esta candidata.',
+                    },
+                    keyDifferences: {
+                      type: Type.STRING,
+                      description:
+                        'Diferenças morfológicas decisivas (formato, hilo, pleurograma, textura, brilho, proporção ou estado fresco/seco) para distingui-la das demais candidatas.',
+                    },
+                  },
+                  required: ['scientificName', 'similarityReason', 'keyDifferences'],
+                },
               },
               fabaceaeCandidate: {
                 type: Type.STRING,
@@ -1528,7 +1704,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
               limitations: {
                 type: Type.STRING,
                 description:
-                  'Orientações objetivas ao usuário: para semente não identificada, sugerir enviar foto do ramo (folhas/flores/frutos) e consultar speciesLink, Jabot e Reflora; para ramo/folha fora do banco oficial, indicar como usar as pistas morfológicas e a hipótese sugerida para comparar nos herbários digitais.',
+                  'Limitações claras da foto atual e orientações objetivas: quando houver desfoque, sombra ou ângulo insuficiente, solicitar uma nova foto mais nítida de cima em fundo A4 branco; quando semente fora do banco, sugerir também foto do ramo (folhas/flores/frutos) e consulta nos herbários digitais.',
               },
               observedSeedTable: {
                 type: Type.OBJECT,
@@ -1561,6 +1737,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
               'confidence',
               'morphologicalJustification',
               'differentialComparison',
+              'candidateComparisons',
               'fabaceaeCandidate',
               'fabaceaeHypotheses',
               'pdfEvidence',
@@ -1570,14 +1747,17 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
           },
         },
       });
+    };
 
     const isQuotaError = (msg: string) =>
       msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED');
 
     const isDemandError = (msg: string) =>
       msg.includes('503') ||
+      msg.includes('504') ||
       msg.includes('UNAVAILABLE') ||
       msg.includes('DEADLINE_EXCEEDED') ||
+      msg.includes('OVERLOADED') ||
       msg.toLowerCase().includes('timeout') ||
       msg.toLowerCase().includes('high demand') ||
       msg.toLowerCase().includes('overloaded');
@@ -1585,7 +1765,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
     const withTimeout = <T,>(promise: Promise<T>, timeoutMs: number): Promise<T> =>
       new Promise<T>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error(`503 UNAVAILABLE: timeout after ${timeoutMs}ms`)),
+          () => reject(new Error(`504 TIMEOUT: tempo limite de ${timeoutMs}ms excedido na análise`)),
           timeoutMs
         );
         promise.then(
@@ -1603,12 +1783,12 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
     const generateWithRetry = async () => {
       let lastError: unknown;
       const aiStart = Date.now();
-      const TOTAL_BUDGET_MS = 52000;
+      const TOTAL_BUDGET_MS = 48000;
 
-      // 1. Primary (Extreme Precision): gemini-4-hydrogen with ThinkingLevel.HIGH
+      // 1. Primary (Extreme Precision): gemini-4-hydrogen with ThinkingLevel.HIGH + seed
       if (Date.now() >= primaryModelCooldownUntil) {
         try {
-          return await withTimeout(runModelCall('gemini-4-hydrogen'), 34000);
+          return await withTimeout(runModelCall('gemini-4-hydrogen'), 30000);
         } catch (err: unknown) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
@@ -1620,7 +1800,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
         }
       }
 
-      // 2. Fallback (still ThinkingLevel.HIGH): gemini-3.1-flash-lite within proxy-safe budget
+      // 2. Fallback (temperature 0.1 + ThinkingLevel.HIGH): gemini-3.1-flash-lite within budget
       const liteDelays = [0, 600];
       for (let i = 0; i < liteDelays.length; i++) {
         const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
@@ -1631,7 +1811,7 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
         try {
           return await withTimeout(
             runModelCall('gemini-3.1-flash-lite'),
-            Math.min(16000, Math.max(8000, remaining - 500))
+            Math.min(15000, Math.max(8000, remaining - 500))
           );
         } catch (err: unknown) {
           lastError = err;
@@ -1653,20 +1833,39 @@ A ÚLTIMA imagem é a FOTO DO USUÁRIO (pode ser semente OU ramo/folha/flor/frut
 
     let response;
     try {
-      response = await generateWithRetry();
+      response = await withIdentifyConcurrencySlot(() => generateWithRetry());
     } catch (aiErr: unknown) {
       const aiMsg = aiErr instanceof Error ? aiErr.message : String(aiErr);
-      console.warn('[SementIA AI unavailable, routing directly to live Fabaceae portals]:', aiMsg);
+      console.warn('[SementIA /api/identify AI call failed]:', aiMsg);
       if (isQuotaError(aiMsg)) {
         allModelsQuotaCooldownUntil = Date.now() + 5 * 60 * 1000;
+        await sendLiveAuthorizedPortalsFallback();
+        return;
       }
-      await sendLiveAuthorizedPortalsFallback();
+      const isTimeoutFailure =
+        aiMsg.includes('504') ||
+        aiMsg.includes('DEADLINE_EXCEEDED') ||
+        aiMsg.toLowerCase().includes('timeout');
+      res.status(isTimeoutFailure ? 504 : 503).json({
+        requestId,
+        userId: resolvedUserId,
+        retryable: true,
+        error: isTimeoutFailure
+          ? 'A análise demorou mais do que o esperado devido ao alto volume simultâneo. Sua foto foi mantida — toque em "Tentar novamente".'
+          : 'Falha temporária no serviço de análise durante pico de acessos simultâneos. Sua foto foi mantida — toque em "Tentar novamente".',
+      });
       return;
     }
 
     const rawText = (response.text ?? '').trim();
     if (!rawText) {
-      await sendLiveAuthorizedPortalsFallback();
+      res.status(503).json({
+        requestId,
+        userId: resolvedUserId,
+        retryable: true,
+        error:
+          'O serviço de análise retornou uma resposta vazia temporariamente. Sua foto foi mantida — toque em "Tentar novamente".',
+      });
       return;
     }
 
@@ -2112,12 +2311,49 @@ Retorne apenas JSON válido.`,
       const finalJustification =
         `${rejectionReasonPrefix}${morphologicalJustification || (isVegetativeOrBranchPhoto ? 'O ramo/material vegetativo foi analisado com base nos caracteres foliares e estruturais visíveis, porém não pertence com segurança às 7 espécies do Banco de Dados Oficial.' : 'Os caracteres morfológicos visíveis não permitiram confirmar com segurança nenhuma das 7 espécies oficiais do banco.')}${portalSummaryAppendix}`.trim();
 
+      const apparentStateText =
+        typeof extracted.apparentState === 'string' && extracted.apparentState.trim()
+          ? extracted.apparentState.trim()
+          : undefined;
+
+      const candidateComparisons: CandidateSpeciesComparison[] = Array.isArray(
+        parsed.candidateComparisons
+      )
+        ? parsed.candidateComparisons
+            .slice(0, 3)
+            .map((item: Record<string, unknown>) => {
+              const sci = String(item?.scientificName || '').trim();
+              const sim = String(item?.similarityReason || '').trim();
+              const diff = String(item?.keyDifferences || '').trim();
+              if (!sci || (!sim && !diff)) return null;
+              const pop =
+                typeof item?.popularName === 'string' && item.popularName.trim()
+                  ? item.popularName.trim()
+                  : mainBankProfiles.find(
+                      (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
+                    )?.popularName;
+              return {
+                scientificName: sci,
+                popularName: pop,
+                similarityReason: sim || 'Traços morfológicos parcialmente compatíveis com a foto.',
+                keyDifferences: diff || 'Requer foto mais nítida para distinguir hilo, pleurograma e textura.',
+              } as CandidateSpeciesComparison;
+            })
+            .filter(
+              (c: CandidateSpeciesComparison | null): c is CandidateSpeciesComparison =>
+                c !== null
+            )
+        : [];
+
       res.json({
+        requestId,
+        userId: resolvedUserId,
         isMatchedSeed: false,
         isPlantMaterial: Boolean(parsed.isPlantMaterial),
         verificationResult: 'erro de verificação',
         catalogStatus: 'Não catalogado',
         analyzedPart: analyzedPartText,
+        apparentState: apparentStateText,
         confidence: isInsufficientImageQuality
           ? 'Incerta (qualidade da foto insuficiente)'
           : confidenceText ||
@@ -2133,6 +2369,7 @@ Retorne apenas JSON válido.`,
           (isVegetativeOrBranchPhoto
             ? 'Os caracteres do ramo/folhagem não coincidiram integralmente com as 7 espécies oficiais do banco principal — confira a comparação cruzada com Reflora, Jabot e speciesLink abaixo.'
             : 'Nenhuma das 7 espécies do banco apresentou compatibilidade completa em formato, hilo, pleurograma, textura do tegumento e proporção.'),
+        candidateComparisons: candidateComparisons.length > 0 ? candidateComparisons : undefined,
         pdfEvidence:
           `${rejectionReasonPrefix}${parsed.pdfEvidence || (isVegetativeOrBranchPhoto ? 'Material vegetativo/ramo analisado e confrontado com registros oficiais de FABACEAE no Reflora (JBRJ), Jabot e speciesLink.' : 'A amostra enviada não pôde ser confirmada com segurança em nenhuma das 7 espécies do banco principal; o sistema executou a consulta e comparação cruzada em FABACEAE nos portais Reflora (JBRJ), Jabot e speciesLink.')}`.trim(),
         limitations:
@@ -2179,12 +2416,20 @@ Retorne apenas JSON válido.`,
       return;
     }
 
+    const apparentStateText =
+      typeof extracted.apparentState === 'string' && extracted.apparentState.trim()
+        ? extracted.apparentState.trim()
+        : undefined;
+
     const normalized = {
+      requestId,
+      userId: resolvedUserId,
       isMatchedSeed: true,
       isPlantMaterial: true,
       verificationResult: matchedProfile.scientificName,
       catalogStatus: 'Catalogado',
       analyzedPart: parsed.analyzedPart || 'Semente',
+      apparentState: apparentStateText,
       confidence: confidenceText || 'Alta',
       imageQuality: imageQualityText || 'Adequada para análise morfológica.',
       morphologicalJustification,
@@ -2219,51 +2464,13 @@ Retorne apenas JSON válido.`,
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[SementIA /api/identify] Unexpected error:', message);
-    try {
-      const fabaceaeFallback = await buildFabaceaeFallbackInfo(
-        'Amostra enviada para consulta nos portais autorizados de FABACEAE',
-        '',
-        getMainBankProfiles().map((p) => p.scientificName).slice(0, 3)
-      );
-      res.json({
-        isMatchedSeed: false,
-        isPlantMaterial: true,
-        verificationResult: 'erro de verificação',
-        catalogStatus: 'Não catalogado',
-        analyzedPart: 'Amostra enviada para verificação nos portais FABACEAE',
-        confidence: 'Verificação nos portais FABACEAE',
-        pdfEvidence:
-          'Não foi possível confirmar correspondência direta no Banco de Dados principal. O aplicativo acionou automaticamente a busca nos sites autorizados da família FABACEAE abaixo.',
-        limitations:
-          'Nenhuma catalogação foi realizada na Minha Galeria. Utilize os links oficiais abaixo com o filtro Família = FABACEAE.',
-        fabaceaeFallback,
-        foundInArboretum: false,
-        expandedToHerbaria: true,
-        matchedCatalogId: '',
-        databaseSource: 'Banco de Dados SementIA -> Portais Autorizados FABACEAE',
-        materialType: 'Não verificado',
-        scientificName: '',
-        popularName: '',
-        family: '',
-        genus: '',
-        plantType: '',
-        origin: '',
-        environment: '',
-        reproduction: '',
-        height: '',
-        leaves: '',
-        flowers: '',
-        flowering: '',
-        fruits: '',
-        seeds: '',
-        summary: '',
-        referenceImages: [],
-      });
-    } catch {
-      res.status(500).json({
-        error: 'Não foi possível concluir a verificação da imagem. Tente enviar novamente.',
-      });
-    }
+    res.status(503).json({
+      requestId,
+      userId: resolvedUserId,
+      retryable: true,
+      error:
+        'Ocorreu uma falha temporária durante a análise da imagem. Sua foto foi mantida — toque em "Tentar novamente".',
+    });
   }
 });
 

@@ -453,9 +453,7 @@ export const AccountAuthView: React.FC<AccountAuthViewProps> = ({
                   htmlFor="owner-password"
                   className="block text-xs font-semibold text-[#EFE6D9] mb-1"
                 >
-                  {ownerConfigured
-                    ? 'Senha do Dono'
-                    : 'Criar senha do Dono (mín. 6 caracteres)'}
+                  Colocar senha
                 </label>
                 <input
                   id="owner-password"

@@ -124,7 +124,52 @@ const DEFAULT_OWNER_EMAIL = 'magicbotslg@gmail.com';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 180; // 180 days (fixed device session)
 const MAX_IMAGE_DATA_URL_LENGTH = 3_000_000;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_ACCOUNT_ID_RE = /^(owner_primary|usr_[a-f0-9]{16})$/;
+export const SAFE_ACCOUNT_ID_RE = /^(owner_primary|usr_[a-f0-9]{16})$/;
+
+// Per-account serialization queues prevent concurrent writes for the same userId
+// from overwriting each other, while allowing different users to write in parallel.
+const accountWriteQueues = new Map<string, Promise<unknown>>();
+let indexWriteQueue: Promise<unknown> = Promise.resolve();
+
+export function runAccountMutation<T>(
+  accountId: string,
+  operation: () => T | Promise<T>
+): Promise<T> {
+  if (!SAFE_ACCOUNT_ID_RE.test(accountId)) {
+    return Promise.reject(new Error('Identificador de conta inválido.'));
+  }
+  const previous = accountWriteQueues.get(accountId) ?? Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(() => operation());
+
+  const cleanup = next.finally(() => {
+    if (accountWriteQueues.get(accountId) === cleanup) {
+      accountWriteQueues.delete(accountId);
+    }
+  });
+  accountWriteQueues.set(accountId, cleanup);
+  return next;
+}
+
+export function runIndexMutation<T>(operation: () => T | Promise<T>): Promise<T> {
+  const next = indexWriteQueue
+    .catch(() => undefined)
+    .then(() => operation());
+  indexWriteQueue = next.catch(() => undefined);
+  return next;
+}
+
+function writeJsonFileAtomic(filePath: string, data: unknown): void {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${nonce}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+  fs.renameSync(tmpPath, filePath);
+}
 
 let cachedSessionSecret: string | null = null;
 
@@ -253,13 +298,7 @@ function loadIndex(rootDir: string): AccountsIndexState {
 
 function saveIndex(rootDir: string, state: AccountsIndexState): void {
   const filePath = getIndexFilePath(rootDir);
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, filePath);
+  writeJsonFileAtomic(filePath, state);
 }
 
 function hashPassword(password: string): string {
@@ -612,7 +651,7 @@ export function getAccountWorkspace(
   const filePath = resolveWorkspacePath(rootDir, accountId);
   if (!fs.existsSync(filePath)) {
     const fresh = createDefaultWorkspace(accountId);
-    fs.writeFileSync(filePath, JSON.stringify(fresh, null, 2), 'utf-8');
+    writeJsonFileAtomic(filePath, fresh);
     return fresh;
   }
 
@@ -643,7 +682,7 @@ export function getAccountWorkspace(
 
 function saveAccountWorkspace(rootDir: string, workspace: AccountWorkspace): void {
   const filePath = resolveWorkspacePath(rootDir, workspace.accountId);
-  fs.writeFileSync(filePath, JSON.stringify(workspace, null, 2), 'utf-8');
+  writeJsonFileAtomic(filePath, workspace);
 }
 
 export function addPersonalSpecies(
