@@ -466,20 +466,36 @@ export const ScanView: React.FC<ScanViewProps> = ({
     resetExternalSearchState();
     setIsAnalyzing(true);
     setAnalysisPhase(
-      'Análise independente: extraindo formato, proporção, cor, textura, hilo/pleurograma e estado aparente...'
+      'Análise independente em andamento: extraindo formato, proporção, cor, brilho, marcas e estado seco/fresco...'
     );
 
     const isStaleRequest = () =>
       activeAnalysisRequestIdRef.current !== currentRequestId ||
       mountedAccountIdRef.current !== originAccountId;
 
-    const phaseTimer = window.setTimeout(() => {
+    const phaseTimer1 = window.setTimeout(() => {
       if (!isStaleRequest()) {
         setAnalysisPhase(
-          'Comparação morfológica ponto a ponto contra as 7 espécies Fabaceae e portais oficiais...'
+          'Comparando minuciosamente os traços visíveis com as espécies Fabaceae e pranchas de referência...'
         );
       }
-    }, 2400);
+    }, 3500);
+
+    const phaseTimer2 = window.setTimeout(() => {
+      if (!isStaleRequest()) {
+        setAnalysisPhase(
+          'Realizando verificação cruzada detalhada entre espécies semelhantes para máxima precisão...'
+        );
+      }
+    }, 12000);
+
+    const phaseTimer3 = window.setTimeout(() => {
+      if (!isStaleRequest()) {
+        setAnalysisPhase(
+          'Finalizando raciocínio detalhado e conferindo consistência morfológica (aguarde sem fechar)...'
+        );
+      }
+    }, 26000);
 
     try {
       const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 1280, 0.88);
@@ -505,7 +521,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
       const sendIdentifyRequest = async () => {
         const controller = new AbortController();
         activeAbortControllerRef.current = controller;
-        const fetchTimeout = window.setTimeout(() => controller.abort(), 55000);
+        const fetchTimeout = window.setTimeout(() => controller.abort(), 125_000);
         try {
           const res = await fetch('/api/identify', {
             method: 'POST',
@@ -545,20 +561,44 @@ export const ScanView: React.FC<ScanViewProps> = ({
         }
       };
 
-      let attempt = await sendIdentifyRequest();
+      let attempt: Awaited<ReturnType<typeof sendIdentifyRequest>>;
+      try {
+        attempt = await sendIdentifyRequest();
+      } catch (firstErr: unknown) {
+        if (isStaleRequest()) return;
+        const isAbort =
+          firstErr instanceof DOMException
+            ? firstErr.name === 'AbortError'
+            : firstErr instanceof Error && firstErr.name === 'AbortError';
+        if (isAbort) {
+          throw firstErr;
+        }
+        // Automatic single retry on transient network drop without losing the captured image
+        setAnalysisPhase('Conexão oscilou — tentando novamente com sua foto preservada...');
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        if (isStaleRequest()) return;
+        attempt = await sendIdentifyRequest();
+      }
       if (isStaleRequest()) return;
 
-      const isTransientGateway =
-        !attempt.parsed &&
-        (attempt.res.status === 502 ||
-          attempt.res.status === 503 ||
-          attempt.res.status === 504 ||
-          attempt.trimmed.toLowerCase().startsWith('<!doctype') ||
-          attempt.trimmed.toLowerCase().startsWith('<html'));
+      const isTransientGatewayOrOverload =
+        (!attempt.parsed &&
+          (attempt.res.status === 502 ||
+            attempt.res.status === 503 ||
+            attempt.res.status === 504 ||
+            attempt.trimmed.toLowerCase().startsWith('<!doctype') ||
+            attempt.trimmed.toLowerCase().startsWith('<html'))) ||
+        (!attempt.res.ok &&
+          (attempt.res.status === 502 ||
+            attempt.res.status === 503 ||
+            attempt.res.status === 504 ||
+            Boolean(attempt.parsed?.retryable)));
 
-      if (isTransientGateway) {
-        setAnalysisPhase('Reconectando ao servidor de verificação morfológica...');
-        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+      if (isTransientGatewayOrOverload) {
+        setAnalysisPhase(
+          'Pico de uso simultâneo detectado — repetindo a análise automaticamente sem perder sua foto...'
+        );
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
         if (isStaleRequest()) return;
         attempt = await sendIdentifyRequest();
         if (isStaleRequest()) return;
@@ -747,7 +787,9 @@ export const ScanView: React.FC<ScanViewProps> = ({
           : 'Falha temporária de conexão ao verificar a amostra. Sua foto foi mantida — toque em "Tentar novamente".';
       setErrorMsg(msg);
     } finally {
-      window.clearTimeout(phaseTimer);
+      window.clearTimeout(phaseTimer1);
+      window.clearTimeout(phaseTimer2);
+      window.clearTimeout(phaseTimer3);
       if (activeAnalysisRequestIdRef.current === currentRequestId) {
         isAnalyzingRef.current = false;
         setIsAnalyzing(false);
@@ -757,7 +799,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
   };
 
   const handleCapturePhoto = () => {
-    if (isAnalyzing) return;
+    if (isAnalyzing || isAnalyzingRef.current) return;
 
     // If live stream is active and has decoded frames, capture straight from viewfinder
     if (cameraReady && videoRef.current && videoRef.current.readyState >= 2) {
@@ -1507,7 +1549,8 @@ export const ScanView: React.FC<ScanViewProps> = ({
                     <button
                       type="button"
                       onClick={handleRetake}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#4EA832] hover:bg-[#3F8E27] text-[#111311] font-display font-extrabold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
+                      disabled={isAnalyzing}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#4EA832] hover:bg-[#3F8E27] disabled:opacity-45 disabled:cursor-not-allowed text-[#111311] font-display font-extrabold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
                     >
                       <Camera className="w-3.5 h-3.5 shrink-0" />
                       <span>Tirar foto do ramo</span>
@@ -1515,7 +1558,8 @@ export const ScanView: React.FC<ScanViewProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#221B15] border border-[#5E4533] hover:border-[#6BD148] text-[#F7F6F2] font-display font-bold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
+                      disabled={isAnalyzing}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-[#221B15] border border-[#5E4533] hover:border-[#6BD148] disabled:opacity-45 disabled:cursor-not-allowed text-[#F7F6F2] font-display font-bold text-[11px] uppercase tracking-[0.04em] cursor-pointer transition-colors"
                     >
                       <ImagePlus className="w-3.5 h-3.5 text-[#8CE05F] shrink-0" />
                       <span>Enviar foto do ramo</span>

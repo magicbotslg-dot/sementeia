@@ -137,6 +137,7 @@ export default function App() {
   const authAccountId = authAccount?.accountId ?? null;
   const activeAccountIdRef = useRef<string | null>(authAccountId);
   const activeAuthTokenRef = useRef<string | null>(authToken);
+  const handledRequestIdsRef = useRef<Set<string>>(new Set());
   activeAccountIdRef.current = authAccountId;
   activeAuthTokenRef.current = authToken;
 
@@ -411,6 +412,16 @@ export default function App() {
     if (!currentAccountId || originAccountId !== currentAccountId) {
       return;
     }
+    if (originRequestId && handledRequestIdsRef.current.has(originRequestId)) {
+      return;
+    }
+    if (originRequestId) {
+      handledRequestIdsRef.current.add(originRequestId);
+      if (handledRequestIdsRef.current.size > 60) {
+        const firstKey = handledRequestIdsRef.current.values().next().value;
+        if (firstKey) handledRequestIdsRef.current.delete(firstKey);
+      }
+    }
 
     const singleImageSpecies: SpeciesRecord = {
       ...species,
@@ -441,11 +452,12 @@ export default function App() {
       }),
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { entry?: GalleryEntry; userId?: string } | null) => {
-        // Never mutate gallery state if the account switched before persistence completed
+      .then((data: { entry?: GalleryEntry; userId?: string; requestId?: string } | null) => {
+        // Never mutate gallery state if the account switched or requestId mismatched before persistence completed
         if (
           activeAccountIdRef.current !== originAccountId ||
-          (data?.userId && data.userId !== originAccountId)
+          (data?.userId && data.userId !== originAccountId) ||
+          (data?.requestId && originRequestId && data.requestId !== originRequestId)
         ) {
           return;
         }
@@ -473,13 +485,17 @@ export default function App() {
   };
 
   const handleRemoveGalleryEntry = (entryId: string) => {
-    if (!authToken) return;
+    const originAccountId = activeAccountIdRef.current;
+    const originToken = activeAuthTokenRef.current;
+    if (!originToken || !originAccountId) return;
     setGallery((prev) => prev.filter((item) => item.entryId !== entryId));
     void fetch(`/api/account/gallery/${encodeURIComponent(entryId)}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${authToken}` },
+      headers: { Authorization: `Bearer ${originToken}` },
     }).catch(() => {
-      void refreshAccountWorkspace();
+      if (activeAccountIdRef.current === originAccountId) {
+        void refreshAccountWorkspace(originToken, originAccountId);
+      }
     });
   };
 
@@ -487,13 +503,14 @@ export default function App() {
     nextSources?: DatabaseSourceConfig[],
     nextWhatsApp?: string
   ) => {
-    if (!authToken) return;
+    const originToken = activeAuthTokenRef.current;
+    if (!originToken) return;
     void fetch('/api/account/settings', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        Authorization: `Bearer ${authToken}`,
+        Authorization: `Bearer ${originToken}`,
       },
       body: JSON.stringify({
         ...(nextSources ? { databaseSources: nextSources } : {}),
@@ -541,13 +558,15 @@ export default function App() {
     species: SpeciesRecord,
     customSourceName?: string
   ) => {
-    if (!authToken) return;
+    const originAccountId = activeAccountIdRef.current;
+    const originToken = activeAuthTokenRef.current;
+    if (!originToken || !originAccountId) return;
     void fetch('/api/account/species', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        Authorization: `Bearer ${authToken}`,
+        Authorization: `Bearer ${originToken}`,
       },
       body: JSON.stringify({
         scientificName: species.scientificName,
@@ -560,7 +579,11 @@ export default function App() {
         notes: customSourceName ? `Origem da entrada: ${customSourceName}` : '',
       }),
     })
-      .then((res) => (res.ok ? refreshAccountWorkspace() : undefined))
+      .then((res) =>
+        res.ok && activeAccountIdRef.current === originAccountId
+          ? refreshAccountWorkspace(originToken, originAccountId)
+          : undefined
+      )
       .catch(() => {
         // Ignore network failure
       });
@@ -574,7 +597,9 @@ export default function App() {
     speciesList: SpeciesRecord[],
     sourceName: string
   ) => {
-    if (!authToken) return;
+    const originAccountId = activeAccountIdRef.current;
+    const originToken = activeAuthTokenRef.current;
+    if (!originToken || !originAccountId) return;
     void Promise.all(
       speciesList.slice(0, 50).map((sp) =>
         fetch('/api/account/species', {
@@ -582,7 +607,7 @@ export default function App() {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
-            Authorization: `Bearer ${authToken}`,
+            Authorization: `Bearer ${originToken}`,
           },
           body: JSON.stringify({
             scientificName: sp.scientificName,
@@ -604,7 +629,12 @@ export default function App() {
         })
       )
     )
-      .then(() => refreshAccountWorkspace())
+      .then(() => {
+        if (activeAccountIdRef.current === originAccountId) {
+          return refreshAccountWorkspace(originToken, originAccountId);
+        }
+        return undefined;
+      })
       .catch(() => {
         // Ignore partial failures
       });
