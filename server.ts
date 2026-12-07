@@ -62,7 +62,9 @@ import {
   updatePersonalSettings,
   updatePersonalSpecies,
   verifySessionToken,
+  type PersonalPlateRecord,
   type PersonalSpeciesPayload,
+  type PersonalSpeciesRecord,
   type PublicAccountInfo,
 } from './data/accountRepository.ts';
 import {
@@ -337,10 +339,24 @@ function buildDirectPlateObservations(
   return `${prefix} Fontes autorizadas (FABACEAE): ${profile.pdfFile}${extraPdfLabel}, Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO), speciesLink (https://specieslink.net/search/) e Reflora (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do).`;
 }
 
+// Priority key species that receive first-order visual comparison attention
+// (while still checking ALL other official species and the authenticated user's personal database).
+const PRIORITY_KEY_SPECIES_ORDER: string[] = [
+  'paubrasilia-echinata',
+  'enterolobium-glaziovii',
+  'macrolobium-latifolium',
+  'dalbergia-nigra',
+];
+
+function getPrioritySpeciesRank(profileId: string): number {
+  const idx = PRIORITY_KEY_SPECIES_ORDER.indexOf(profileId);
+  return idx === -1 ? PRIORITY_KEY_SPECIES_ORDER.length : idx;
+}
+
 // Curated set of sharp, high-resolution, maximally distinct official reference plates per species
 // covering seed grids (1cm blue scale), white A4 / light backgrounds, dark-background lots, close-ups,
-// dry/desiccated variants, and diagnostic seed-vs-wing/fruit views across ALL official species.
-// Low-resolution/blurry tiny crops (e.g., 384x512 or 288x512) are excluded in favor of crisp high-res originals.
+// dry/desiccated variants, and diagnostic seed-vs-wing/fruit views across ALL official species,
+// with comprehensive coverage of the specific visual records of the 4 key priority species.
 // NOTE: All 100+ official plates remain 100% displayed in Banco de Dados and 100% indexed in visualPlateMatcher.
 const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
   'paubrasilia-echinata': new Set([
@@ -350,9 +366,11 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/paubrasilia_echinata/catalogo_06_sementes_grade_claras_mistas.jpg',
     '/assets/reference/paubrasilia_echinata/catalogo_03_lote_sementes_fundo_preto_a.jpg',
     '/assets/reference/paubrasilia_echinata/catalogo_02_valvas_aculeos_sementes_fundo_preto.jpg',
+    '/assets/reference/paubrasilia_echinata/semente_lote.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
     '/assets/reference/paubrasilia_echinata/semente_ressecada_02.jpg',
+    '/assets/reference/paubrasilia_echinata/semente_ressecada_07.jpg',
   ]),
   'melanoxylon-brauna': new Set([
     '/assets/reference/melanoxylon_brauna/semente_grade.jpg',
@@ -372,7 +390,9 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/enterolobium_glaziovii/semente_grade.jpg',
     '/assets/reference/enterolobium_glaziovii/semente_lote.jpg',
     '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_01.jpg',
+    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
     '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
+    '/assets/reference/enterolobium_glaziovii/fruto_e_sementes.jpg',
   ]),
   'macrolobium-latifolium': new Set([
     '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
@@ -383,6 +403,8 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_02.jpg',
     '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_04.jpg',
     '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
+    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
+    '/assets/reference/macrolobium_latifolium/22_sementes_escuras_fundo_branco_a.jpg',
     '/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
   ]),
   'dalbergia-nigra': new Set([
@@ -390,8 +412,10 @@ const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
     '/assets/reference/dalbergia_nigra/03_sementes_grade_6x5_azul.jpg',
     '/assets/reference/dalbergia_nigra/11_sementes_grade_4x4_vertical_azul.jpg',
     '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
+    '/assets/reference/dalbergia_nigra/21_sementes_lote_fundo_preto_d.jpg',
     '/assets/reference/dalbergia_nigra/fundo_branco_01.jpg',
     '/assets/reference/dalbergia_nigra/fundo_branco_03.jpg',
+    '/assets/reference/dalbergia_nigra/fundo_branco_05.jpg',
     '/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
     '/assets/reference/dalbergia_nigra/08_ramo_foliar_frutos_maduros_fundo_preto.jpg',
   ]),
@@ -521,10 +545,14 @@ async function getCachedVisionReferenceParts(
 
   const buildPromise = (async (): Promise<GeminiReferencePart[]> => {
     const parts: GeminiReferencePart[] = [];
+    const orderedProfiles = [...mainBankProfiles].sort(
+      (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
+    );
 
-    for (const profile of mainBankProfiles) {
+    for (const profile of orderedProfiles) {
       const selectedPlates = selectDiagnosticVisionPlates(profile);
       const allowSmallFallback = selectedPlates.length <= 4;
+      const isPrioritySpecies = PRIORITY_KEY_SPECIES_ORDER.includes(profile.id);
       const encodedPlates: Array<{ plate: ReferencePlate; inlineData: { mimeType: string; data: string } }> = [];
 
       for (const plate of selectedPlates) {
@@ -538,13 +566,15 @@ async function getCachedVisionReferenceParts(
 
       if (encodedPlates.length > 0) {
         parts.push({
-          text: `[ESPÉCIE OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} prancha(s) nítida(s) de referência]`,
+          text: isPrioritySpecies
+            ? `[ESPÉCIE-CHAVE PRIORITÁRIA — BANCO OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} registro(s) visual(is) de referência]`
+            : `[DEMAIS ESPÉCIES — BANCO OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} registro(s) visual(is) de referência]`,
         });
 
         for (const { plate, inlineData } of encodedPlates) {
           const shortCaption = plate.caption ? ` — ${plate.caption.slice(0, 120)}` : '';
           parts.push({
-            text: `[REF: ${profile.scientificName} (${profile.popularName}) | ${plate.part}${shortCaption}]`,
+            text: `[REF ${isPrioritySpecies ? 'PRIORITÁRIA' : 'OFICIAL'}: ${profile.scientificName} (${profile.popularName}) | ${plate.part}${shortCaption}]`,
           });
           parts.push({ inlineData });
         }
@@ -675,6 +705,166 @@ async function prepareUserImageForVisualComparison(
       lightingSummary: 'Iluminação padrão',
     };
   }
+}
+
+function decodeDataUrlToBuffer(dataUrl: string): Buffer | null {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const raw = dataUrl.slice(commaIdx + 1).trim();
+  if (!raw || raw.length > 4_000_000) return null;
+  try {
+    return Buffer.from(raw, 'base64');
+  } catch {
+    return null;
+  }
+}
+
+function computeNormalizedRgbCorrelation(a: Uint8Array, b: Uint8Array): number {
+  const n = Math.min(a.length, b.length);
+  if (n === 0) return 0;
+  let sumA = 0;
+  let sumB = 0;
+  for (let i = 0; i < n; i++) {
+    sumA += a[i];
+    sumB += b[i];
+  }
+  const meanA = sumA / n;
+  const meanB = sumB / n;
+  let num = 0;
+  let denA = 0;
+  let denB = 0;
+  for (let i = 0; i < n; i++) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    num += da * db;
+    denA += da * da;
+    denB += db * db;
+  }
+  const denom = Math.sqrt(denA * denB);
+  return denom > 1e-6 ? num / denom : 0;
+}
+
+// Stateless direct match check against the authenticated user's OWN Personal Database plates
+// (never cached globally so personal images remain 100% isolated per userId).
+async function findDirectPersonalPlateMatch(
+  uploadedBuffer: Buffer,
+  personalSpecies: PersonalSpeciesRecord[]
+): Promise<{ species: PersonalSpeciesRecord; plate: PersonalPlateRecord } | null> {
+  const withPlates = personalSpecies.filter((sp) => Array.isArray(sp.plates) && sp.plates.length > 0);
+  if (withPlates.length === 0) return null;
+
+  const uploadedHash = crypto.createHash('sha256').update(uploadedBuffer).digest('hex');
+  let querySmallRgb: Uint8Array | null = null;
+  try {
+    const raw = await sharp(uploadedBuffer)
+      .rotate()
+      .resize(48, 48, { fit: 'fill' })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    querySmallRgb = new Uint8Array(raw);
+  } catch {
+    querySmallRgb = null;
+  }
+
+  let bestScore = 0;
+  let secondScore = 0;
+  let bestMatch: { species: PersonalSpeciesRecord; plate: PersonalPlateRecord } | null = null;
+
+  for (const sp of withPlates.slice(0, 40)) {
+    for (const plate of sp.plates.slice(0, 8)) {
+      const plateBuf = decodeDataUrlToBuffer(plate.url);
+      if (!plateBuf) continue;
+
+      const plateHash = crypto.createHash('sha256').update(plateBuf).digest('hex');
+      if (plateHash === uploadedHash) {
+        return { species: sp, plate };
+      }
+
+      if (!querySmallRgb) continue;
+      try {
+        const plateSmall = await sharp(plateBuf)
+          .rotate()
+          .resize(48, 48, { fit: 'fill' })
+          .removeAlpha()
+          .raw()
+          .toBuffer();
+        const score = computeNormalizedRgbCorrelation(querySmallRgb, new Uint8Array(plateSmall));
+        if (score > bestScore) {
+          if (bestMatch && bestMatch.species.id !== sp.id) {
+            secondScore = bestScore;
+          }
+          bestScore = score;
+          bestMatch = { species: sp, plate };
+        } else if (score > secondScore && (!bestMatch || bestMatch.species.id !== sp.id)) {
+          secondScore = score;
+        }
+      } catch {
+        // Skip unreadable personal image safely
+      }
+    }
+  }
+
+  if (bestMatch && bestScore >= 0.94 && bestScore - secondScore >= 0.06) {
+    return bestMatch;
+  }
+  return null;
+}
+
+// Stateless per-request builder for the authenticated user's OWN Personal Database visual plates
+// (capped for performance and strictly scoped to the requesting userId).
+async function buildPersonalVisionReferenceParts(
+  personalSpecies: PersonalSpeciesRecord[]
+): Promise<GeminiReferencePart[]> {
+  if (personalSpecies.length === 0) return [];
+  const parts: GeminiReferencePart[] = [];
+  let totalEncodedPlates = 0;
+  const MAX_PERSONAL_PLATES_TOTAL = 12;
+  const MAX_PLATES_PER_PERSONAL_SPECIES = 4;
+
+  for (const sp of personalSpecies) {
+    if (totalEncodedPlates >= MAX_PERSONAL_PLATES_TOTAL) break;
+    const spPlates = Array.isArray(sp.plates) ? sp.plates.slice(0, MAX_PLATES_PER_PERSONAL_SPECIES) : [];
+    const encodedForSpecies: Array<{ plate: PersonalPlateRecord; data: string }> = [];
+
+    for (const plate of spPlates) {
+      if (totalEncodedPlates >= MAX_PERSONAL_PLATES_TOTAL) break;
+      const buf = decodeDataUrlToBuffer(plate.url);
+      if (!buf) continue;
+      try {
+        const normalized = await sharp(buf)
+          .rotate()
+          .resize({ width: 896, height: 896, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 80, mozjpeg: true })
+          .toBuffer();
+        encodedForSpecies.push({ plate, data: normalized.toString('base64') });
+        totalEncodedPlates += 1;
+      } catch {
+        // Ignore malformed image
+      }
+    }
+
+    if (encodedForSpecies.length > 0) {
+      parts.push({
+        text: `[BANCO DE DADOS PESSOAL DA CONTA: ${sp.scientificName} (${sp.popularName}) | ${encodedForSpecies.length} imagem(ns) armazenada(s)]`,
+      });
+      for (const { plate, data } of encodedForSpecies) {
+        const shortCaption = plate.caption ? ` — ${plate.caption.slice(0, 120)}` : '';
+        parts.push({
+          text: `[REF PESSOAL: ${sp.scientificName} (${sp.popularName}) | ${plate.part}${shortCaption}]`,
+        });
+        parts.push({
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data,
+          },
+        });
+      }
+    }
+  }
+
+  return parts;
 }
 
 function getGenAIClient() {
@@ -1588,17 +1778,85 @@ app.post('/api/identify', async (req, res) => {
       );
     }
 
+    // Load the authenticated user's OWN Personal Database (strictly isolated by verifiedAccount.accountId)
+    const personalSpecies: PersonalSpeciesRecord[] = verifiedAccount
+      ? getAccountWorkspace(__dirname, verifiedAccount.accountId).personalSpecies || []
+      : [];
+
+    // Priority Step 1B: Direct visual match against the authenticated user's OWN Personal Database images
+    if (personalSpecies.length > 0) {
+      try {
+        const directPersonalMatch = await findDirectPersonalPlateMatch(
+          uploadedBuffer,
+          personalSpecies
+        );
+        if (directPersonalMatch) {
+          const { species: sp, plate } = directPersonalMatch;
+          const directEvidence = `Correspondência visual direta confirmada no Banco de Dados Pessoal da conta para ${sp.scientificName} (${sp.popularName}) — imagem armazenada: ${plate.caption}.`;
+          const directJustification = `Correspondência direta confirmada com a imagem armazenada no Banco de Dados Pessoal (${plate.caption}). Dados cadastrados no banco: Formato/contorno — ${sp.seedTable.shapeContour}; Coloração — ${sp.seedTable.color}; Textura/brilho — ${sp.seedTable.glossTexture}; Proporção — ${sp.seedTable.proportion}.`;
+          res.json({
+            requestId,
+            userId: resolvedUserId,
+            isMatchedSeed: true,
+            isPlantMaterial: true,
+            verificationResult: sp.scientificName,
+            catalogStatus: 'Catalogado',
+            analyzedPart: plate.part || 'Semente',
+            confidence: 'Alta',
+            imageQuality: 'Adequada — correspondência direta com imagem armazenada no Banco de Dados Pessoal.',
+            morphologicalJustification: directJustification,
+            differentialComparison: sp.notes || `Correspondência confirmada diretamente no Banco de Dados Pessoal da conta (${sp.scientificName}).`,
+            pdfEvidence: directEvidence,
+            limitations: 'Dados exibidos exatamente conforme armazenados no Banco de Dados Pessoal da sua conta.',
+            foundInArboretum: true,
+            expandedToHerbaria: false,
+            matchedCatalogId: sp.id,
+            databaseSource: 'Banco de Dados Pessoal da Conta · SementIA',
+            materialType: plate.part || 'Semente',
+            scientificName: sp.scientificName,
+            popularName: sp.popularName,
+            family: sp.family,
+            genus: sp.genus,
+            plantType: sp.plantType,
+            origin: sp.origin,
+            environment: sp.environment,
+            reproduction: sp.reproduction,
+            height: sp.height,
+            leaves: sp.leaves,
+            flowers: sp.flowers,
+            flowering: sp.flowering,
+            fruits: sp.fruits,
+            seeds: sp.seeds,
+            seedTable: sp.seedTable,
+            summary: directEvidence,
+            referenceImages: sp.plates.map((pl) => pl.url),
+          });
+          return;
+        }
+      } catch (personalDirectErr: unknown) {
+        console.warn(
+          '[SementIA direct personal plate check skipped]:',
+          personalDirectErr instanceof Error ? personalDirectErr.message : String(personalDirectErr)
+        );
+      }
+    }
+
     const ai = getGenAIClient();
     if (!ai || Date.now() < allModelsQuotaCooldownUntil) {
       await sendLiveAuthorizedPortalsFallback();
       return;
     }
 
-    // Use in-memory cached high-resolution sharp visual references + stateless shadow-aware user photo preparation
-    const [referenceParts, preparedUserVisual] = await Promise.all([
+    // Use in-memory cached high-resolution official visual references + stateless per-user personal references + shadow-aware user photo preparation
+    const [officialReferenceParts, personalReferenceParts, preparedUserVisual] = await Promise.all([
       getCachedVisionReferenceParts(mainBankProfiles, pdfFiles, profiledPdfNames),
+      buildPersonalVisionReferenceParts(personalSpecies),
       prepareUserImageForVisualComparison(uploadedBuffer, validMime, cleanBase64),
     ]);
+    const referenceParts: GeminiReferencePart[] = [
+      ...officialReferenceParts,
+      ...personalReferenceParts,
+    ];
 
     const catalogListText =
       arboretumCatalog.length > 0
@@ -1608,9 +1866,18 @@ app.post('/api/identify', async (req, res) => {
             .join(' | ')
         : 'Nenhum item catalogado manualmente.';
 
-    const speciesNamesList = mainBankProfiles
+    const orderedMainProfiles = [...mainBankProfiles].sort(
+      (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
+    );
+    const officialSpeciesNamesList = orderedMainProfiles
       .map((p) => `${p.scientificName} (${p.popularName})`)
       .join(', ');
+    const personalSpeciesNamesList = personalSpecies
+      .map((p) => `${p.scientificName} (${p.popularName}) [Banco Pessoal]`)
+      .join(', ');
+    const speciesNamesList = personalSpeciesNamesList
+      ? `${officialSpeciesNamesList} | Banco Pessoal: ${personalSpeciesNamesList}`
+      : officialSpeciesNamesList;
 
     const BUILT_IN_PROMPT_IDS = new Set([
       'paubrasilia-echinata',
@@ -1634,15 +1901,36 @@ app.post('/api/identify', async (req, res) => {
             .join('\n')}\n`
         : '';
 
-    const systemInstruction = `Você é o motor botânico de **ALTA PRECISÃO E COMPARAÇÃO VISUAL MINUCIOSA** do aplicativo sementIA, especializado na identificação morfológica cuidadosa de **sementes, ramos, folhas, flores e frutos/vagens** da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
+    const personalProfilesText =
+      personalSpecies.length > 0
+        ? `\nBANCO DE DADOS PESSOAL DA CONTA (${personalSpecies.length} espécie(s) armazenada(s) pelo usuário — use SOMENTE os dados reais abaixo sem inventar nada):\n${personalSpecies
+            .slice(0, 30)
+            .map(
+              (p, idx) =>
+                `P${idx + 1}. **${p.scientificName}** (${p.popularName} · ${p.family} · ${p.plates.length} imagem(ns) armazenada(s)):\n   - Sementes: ${p.seeds}\n   - Contorno/proporção: ${p.seedTable.shapeContour} | ${p.seedTable.proportion}\n   - Cor/textura: ${p.seedTable.color} | ${p.seedTable.glossTexture}${p.notes ? `\n   - Notas do banco pessoal: ${p.notes}` : ''}`
+            )
+            .join('\n')}\n`
+        : '';
 
-PRINCÍPIO INEGOCIÁVEL: Faça uma **COMPARAÇÃO VISUAL DIRETA, IMAGEM CONTRA IMAGEM**, calma, minuciosa e sem pressa entre a foto enviada pelo usuário e TODAS as pranchas fotográficas nítidas cadastradas no banco de dados (incluindo *Paubrasilia echinata*, *Melanoxylon brauna*, *Enterolobium contortisiliquum*, *Enterolobium glaziovii*, *Schizolobium parahyba*, *Macrolobium latifolium*, *Dalbergia nigra* e demais espécies oficiais cadastradas). Priorize a precisão visual real observando atentamente **formato/silhueta, cor, brilho/textura, proporção e marcas da semente** para encontrar a correspondência exata sem pressa e sem confusão entre espécies parecidas.
+    const systemInstruction = `Você é o motor botânico de **ALTA PRECISÃO E COMPARAÇÃO VISUAL MINUCIOSA** do aplicativo sementIA, especializado na busca completa em **TODOS os bancos de dados disponíveis dentro do aplicativo** (Banco de Dados Oficial do sementIA, registros visuais específicos cadastrados, Banco de Dados Pessoal da conta ativa quando houver e catálogo interno) para identificação morfológica rigorosa de **sementes, ramos, folhas, flores e frutos/vagens** da família **FABACEAE**.
+
+PRINCÍPIO INEGOCIÁVEL — BUSCA EM TODOS OS BANCOS DO APP COM FOCO PRIORITÁRIO E ZERO INVENÇÃO:
+1. Faça uma **COMPARAÇÃO VISUAL DIRETA, IMAGEM CONTRA IMAGEM**, calma, minuciosa e sem pressa entre a foto enviada e **TODAS** as imagens armazenadas nos bancos de dados do aplicativo, observando rigorosamente: **formato/silhueta, coloração, textura/brilho, tamanho relativo/proporção e características visuais diagnósticas (marcas da semente)**.
+2. **ATENÇÃO E FOCO PRIORITÁRIO NAS 4 ESPÉCIES-CHAVE DO BANCO DE DADOS** (cujas pranchas e registros visuais específicos estão em primeiro lugar no pacote de imagens):
+   - **Pau-brasil** (*Paubrasilia echinata*)
+   - **Orelha-de-macaco** (*Enterolobium glaziovii*)
+   - **Óleo-de-comerenbá / Óleo-comumbá** (*Macrolobium latifolium*)
+   - **Jacarandá-da-bahia** (*Dalbergia nigra*)
+3. **SEM DEIXAR DE VERIFICAR TODAS AS DEMAIS ESPÉCIES DO APLICATIVO**: compare também cuidadosamente contra *Melanoxylon brauna* (Braúna), *Enterolobium contortisiliquum* (Tamboril), *Schizolobium parahyba* (Guapuruvu), quaisquer espécies oficiais adicionais e todas as espécies armazenadas no **Banco de Dados Pessoal da conta** (quando presentes).
+4. **CORRESPONDÊNCIA MAIS PROVÁVEL EM CASO DE SEMELHANÇA PRÓXIMA OU DÚVIDA — SEM INVENTAR DADOS**:
+   - Caso haja semelhança próxima ou dúvida após comparar todas as imagens armazenadas, preencha obrigatoriamente \`mostLikelyDatabaseMatch\` e \`candidateComparisons\` indicando a **correspondência mais provável** com base DIRETA nas imagens armazenadas no banco de dados (citando o que realmente coincide em formato, cor, textura, tamanho relativo e marcas e o que gerou dúvida).
+   - **É TERMINANTEMENTE PROIBIDO inventar informações, características, medidas, ocorrências ou dados que não estejam nos bancos de dados do aplicativo ou claramente visíveis na foto enviada.**
 
 PROTOCOLO PARA FOTOS COM LEVE SOMBRA, LUZ IRREGULAR OU IMPERFEIÇÕES REAIS:
 - Fotos reais de campo ou celular frequentemente têm **leve sombra, iluminação irregular/amarelada, leve desfoque, fundo comum ou ângulo levemente inclinado**.
 - Quando uma imagem **[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO]** for anexada logo após a foto original, use **ambas em conjunto**: leia a **cor real e o brilho natural** na foto original e use a auxiliar com sombras suavizadas para enxergar melhor **contornos, pleurograma, reentrância hilar, pequeno bico de inserção, estrias e sulcos/rugas** ocultos na sombra.
-- **NÃO desista nem erre por descuido diante de leve sombra ou iluminação irregular!** Compense mentalmente o balanço de branco e aproveite todos os detalhes visíveis (**formato, cor, brilho, proporção e marcas da semente**) para comparar diretamente com cada prancha nítida do banco. Se os traços visíveis convergirem de forma consistente para UMA ÚNICA espécie cadastrada e descartarem as demais parecidas, **identifique-a corretamente com alta precisão** (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
-- **APENAS se a imagem estiver realmente impossível de enxergar** (borrão extremo sem contorno legível, totalmente escura/estourada, obstruída ou distante demais para distinguir os traços mínimos), OU se for claramente outra espécie fora do banco de dados, OU se duas espécies permanecerem genuinamente indistinguíveis mesmo após comparação visual detalhada, recuse a catalogação (\`isMatchedSeed: false\`) e peça uma nova foto mais nítida.
+- **NÃO desista nem erre por descuido diante de leve sombra ou iluminação irregular!** Compense mentalmente o balanço de branco e aproveite todos os detalhes visíveis (**formato, coloração, textura/brilho, tamanho relativo e marcas da semente**) para comparar diretamente com cada registro visual armazenado. Se os traços visíveis convergirem de forma consistente para UMA ÚNICA espécie cadastrada nos bancos do aplicativo e descartarem as demais parecidas, **identifique-a corretamente com alta precisão** (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
+- **APENAS se a imagem estiver realmente impossível de enxergar** (borrão extremo sem contorno legível, totalmente escura/estourada, obstruída ou distante demais para distinguir os traços mínimos), OU se for claramente outra espécie fora dos bancos do aplicativo, OU se houver dúvida real entre espécies semelhantes mesmo após comparação detalhada, defina \`isMatchedSeed: false\`, indicando em \`mostLikelyDatabaseMatch\` e \`candidateComparisons\` a correspondência mais provável baseada diretamente nas imagens armazenadas (ou vazio se nenhuma espécie do banco se assemelhar).
 
 REGRA CRÍTICA SOBRE MATERIAL VEGETATIVO / RAMOS (NUNCA REJEITAR POR FALTA DE SEMENTE):
 - O usuário frequentemente envia fotos de **ramos, folhas, folíolos, flores, frutos/vagens ou exsicatas** (especialmente quando uma semente desconhecida não pôde ser identificada sozinha).
@@ -1722,37 +2010,39 @@ Compare visualmente, detalhe por detalhe (formato, cor, brilho, proporção e ma
    - Marcas Fabaceae: **hilo marginal/lateral visível na reentrância côncava (sinus reniforme)**; **AUSÊNCIA de pleurograma**; sem arilo e sem ala na semente isolada.
    - Proporção/escala: pequena, muito fina e nitidamente reniforme/estreita.
    - Partes associadas: frutos/vagens alongados estreitos achatados sem espinhos; folhas compostas de numerosos folíolos oblongos/elípticos; flores pequenas brancas/creme.
-${extraOfficialProfilesText}
+${extraOfficialProfilesText}${personalProfilesText}
 VERIFICAÇÃO DIFERENCIAL OBRIGATÓRIA ENTRE PARES SEMELHANTES (ANTI-ERRO):
 Antes de fechar o diagnóstico, confronte explicitamente o par/trio mais parecido em \`speciesCrossCheck\`:
-- *Enterolobium contortisiliquum* vs *Enterolobium glaziovii*: ambas túrgidas com pleurograma ovalado — diferenciar por porte/largura (~1,4–1,7 cm mais larga e bojuda vs ~0,9–1,2 cm mais compacta e estreita), cor/brilho (castanho-escura/avermelhada acetinada vs âmbar/caramelo/mel/castanho fortemente lustrosa/polida) e rugosidade do fruto.
+- **4 ESPÉCIES-CHAVE PRIORITÁRIAS** (*Paubrasilia echinata*, *Enterolobium glaziovii*, *Macrolobium latifolium*, *Dalbergia nigra*): compare rigorosamente contra TODOS os registros visuais específicos anexados (grade azul 1 cm, folha A4 branca, fundo preto, lotes e variações secas/ressecadas ou partidas) observando formato, coloração, textura, tamanho relativo e marcas da semente.
+- *Enterolobium glaziovii* vs *Enterolobium contortisiliquum*: ambas túrgidas com pleurograma ovalado — diferenciar por porte/largura (~0,9–1,2 cm mais compacta e estreita vs ~1,4–1,7 cm mais larga e bojuda), cor/brilho (âmbar/caramelo/mel/castanho fortemente lustrosa/polida vs castanho-escura/avermelhada acetinada) e rugosidade do fruto.
 - *Dalbergia nigra* vs *Melanoxylon brauna*: ambas escuras e alongadas sem pleurograma — diferenciar por contorno/espessura/hilo (menor, muito fina e claramente reniforme/curva com reentrância hilar lateral côncava vs mais longa/encorpada, oblongo-clavada acetinada com finas estrias longitudinais e asas papiráceas bege).
 - *Macrolobium latifolium* vs *Paubrasilia echinata* vs *Schizolobium parahyba*: sementes achatadas sem pleurograma — diferenciar por porte, textura e borda (Macrolobium: grande ~2–3,5 cm, coriácea profundamente sulcada/enrugada com bordas lisas espessadas e cotilédones amarelos se partida; Paubrasilia: menor ~1,1–1,5 cm, lenticular suborbicular quase lisa ou finamente rugosa com pequeno bico de inserção; Schizolobium: grande, mais encorpada/dura, tegumento liso/fosco sem sulcos profundos e associada a endocarpo alado em gota).
 - Semente escura/ressecada de *Paubrasilia echinata* vs *Dalbergia nigra*: suborbicular/oval-larga achatada com pequeno bico de inserção vs pequena, estreita e nitidamente reniforme com reentrância hilar lateral.
 
 =====================================================================
-ETAPA 3 — CRITÉRIO DE DECISÃO DE ALTA PRECISÃO
+ETAPA 3 — CRITÉRIO DE DECISÃO DE ALTA PRECISÃO E RESPOSTA SEM INVENÇÃO
 =====================================================================
 1. **Quando CONFIRMAR (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`):**
-   - Quando os traços morfológicos visíveis (mesmo em fotos com \`imageQuality\` = "Adequada:" ou "Parcial:", isto é, com leve desfoque, sombra, luz irregular ou ângulo levemente inclinado) convergirem de forma clara e consistente para **UMA ÚNICA espécie cadastrada no banco oficial** (confiança **"Alta"** ou **"Média-alta"**), após cruzar com as pranchas de referência e descartar as espécies semelhantes.
-   - Nunca exija perfeição de estúdio se a combinação de formato, proporção, volume, textura, marcas (pleurograma/hilo/sulcos/bico) e cor relativa já identificar inequivocamente a espécie correta.
-2. **Quando NÃO CATALOGAR (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`):**
+   - Quando os traços morfológicos visíveis (mesmo em fotos com \`imageQuality\` = "Adequada:" ou "Parcial:", isto é, com leve desfoque, sombra, luz irregular ou ângulo levemente inclinado) convergirem de forma clara e consistente para **UMA ÚNICA espécie cadastrada nos bancos de dados do aplicativo** (Banco Oficial ou Banco Pessoal da conta ativa, com confiança **"Alta"** ou **"Média-alta"**), após cruzar com as imagens armazenadas e descartar as espécies semelhantes.
+   - Nunca exija perfeição de estúdio se a combinação de formato, tamanho relativo/proporção, volume, textura, marcas (pleurograma/hilo/sulcos/bico) e cor relativa já identificar inequivocamente a espécie correta.
+2. **Quando HOUVER SEMELHANÇA PRÓXIMA, DÚVIDA OU FORA DO BANCO (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`):**
    - A imagem está **realmente impossível de enxergar** (\`imageQuality: "Insuficiente:"\`) — borrão severo, escuridão extrema, corte ou obstrução que impede ler até mesmo o contorno e a textura básicos;
-   - A amostra pertence claramente a outra espécie de Fabaceae (ou outra família) que **não está cadastrada no banco oficial** (nunca force um encaixe falso em uma das espécies do banco!);
-   - Duas ou mais espécies do banco permanecem genuinamente indistinguíveis na foto atual mesmo após análise minuciosa.
-   - Nesses casos, liste em \`candidateComparisons\` as 2 ou 3 espécies candidatas mais prováveis com as diferenças decisivas, preencha \`fabaceaeCandidate\` e \`fabaceaeHypotheses\` (para conferência ao vivo em Reflora, Jabot e speciesLink) e dê orientação clara (pedir nova foto mais nítida se ilegível, ou foto do ramo + consulta aos herbários se fora do banco).`;
+   - A amostra pertence claramente a outra espécie fora dos bancos de dados do aplicativo (nunca force um encaixe falso!);
+   - Há **semelhança próxima ou dúvida real** entre espécies cadastradas mesmo após comparação detalhada.
+   - Nesses casos, preencha obrigatoriamente \`mostLikelyDatabaseMatch\` indicando a **correspondência mais provável entre as espécies armazenadas no banco** com base DIRETA nas imagens comparadas (ou deixe \`scientificName: ""\` se nenhuma espécie do banco se assemelhar), liste em \`candidateComparisons\` as 2 ou 3 espécies candidatas mais prováveis em ordem de proximidade visual com as diferenças decisivas, e preencha \`fabaceaeCandidate\` e \`fabaceaeHypotheses\` apenas quando a amostra aparentar estar fora dos bancos internos. **JAMAIS invente informações que não constem nos bancos de dados do aplicativo.**`;
 
     const promptText = `Requisição stateless independente (ID: ${requestId}) — analise EXCLUSIVAMENTE a imagem atual enviada acima, sem histórico anterior nem cache de análises passadas.
-Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
+Bancos de dados internos consultados (${mainBankProfiles.length} espécie(s) no Banco Oficial${personalSpecies.length > 0 ? ` + ${personalSpecies.length} espécie(s) no Banco Pessoal da conta` : ''}): ${speciesNamesList}
+Espécies-chave com foco prioritário: Paubrasilia echinata (Pau-brasil), Enterolobium glaziovii (Orelha-de-macaco), Macrolobium latifolium (Óleo-de-comerenbá / Óleo-comumbá) e Dalbergia nigra (Jacarandá-da-bahia).
 Condição luminosa detectada na foto enviada: ${preparedUserVisual.lightingSummary}
-IDs locais: ${catalogListText}
+IDs locais do catálogo: ${catalogListText}
 
 A ÚLTIMA imagem do usuário acima é a FOTO ATUAL ENVIADA (semente OU ramo/folha/flor/fruto/exsicata)${preparedUserVisual.shadowAidBase64 ? ' seguida de uma cópia auxiliar com sombras suavizadas da MESMA foto para ajudar a enxergar contorno, pleurograma, hilo e relevo (use a foto original para cor e brilho reais)' : ''}.
-Faça uma COMPARAÇÃO VISUAL BEM FEITA, minuciosa e sem pressa entre a foto enviada e TODAS as pranchas fotográficas nítidas anexadas do banco de dados:
-a) Extraia primeiro \`imageQuality\` e todos os 6 blocos de \`extractedMorphology\` observando atentamente: (1) formato e contorno/silhueta, (2) cor real (compensando leve sombra ou luz irregular), (3) brilho e textura do tegumento, (4) proporção comprimento × largura e espessura/volume, (5) marcas da semente (pleurograma ovalado/em U, reentrância hilar lateral, pequeno bico de inserção, bordas lisas espessadas, sulcos/rugas profundas, cotilédones amarelos ou asas/endocarpo) e (6) estado aparente (fresca, seca/ressecada ou indeterminada).
-b) Preencha \`speciesCrossCheck\` comparando visualmente, imagem contra imagem, a semente enviada com as pranchas de referência nítidas de TODAS as espécies cadastradas (${speciesNamesList}), verificando em especial os pares semelhantes (*Enterolobium contortisiliquum* vs *Enterolobium glaziovii*; *Dalbergia nigra* vs *Melanoxylon brauna*; *Macrolobium latifolium* vs *Paubrasilia echinata* vs *Schizolobium parahyba*) e citando exatamente qual prancha/traço visual confirmou a correspondência e quais traços descartaram as demais.
-c) Mesmo que a foto enviada tenha leve sombra, iluminação irregular, leve desfoque ou ângulo levemente inclinado, aproveite ao máximo os detalhes visíveis (e a vista auxiliar de sombras quando presente) para comparar com rigor contra as pranchas nítidas e identificar a espécie exata do banco quando houver convergência consistente para uma única espécie (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
-d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`) APENAS se a imagem estiver realmente impossível de enxergar (\`imageQuality: "Insuficiente: ..."\`), se a semente/ramo pertencer claramente a outra espécie não cadastrada no banco oficial, ou se duas espécies permanecerem genuinamente indistinguíveis — preenchendo então \`candidateComparisons\` (2 a 3 candidatas + diferenças decisivas), \`fabaceaeCandidate\` e até 3 hipóteses binomiais brasileiras em \`fabaceaeHypotheses\` para consulta nos portais Reflora, Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
+Faça uma busca completa em TODOS os bancos de dados anexados e uma COMPARAÇÃO VISUAL RIGOROSA, detalhada e sem pressa entre a foto enviada e TODAS as imagens armazenadas:
+a) Extraia primeiro \`imageQuality\` e todos os 6 blocos de \`extractedMorphology\` observando atentamente: (1) formato e contorno/silhueta, (2) coloração real (compensando leve sombra ou luz irregular), (3) textura e brilho do tegumento, (4) tamanho relativo/proporção comprimento × largura e espessura/volume, (5) características visuais e marcas diagnósticas (pleurograma ovalado/em U, reentrância hilar lateral, pequeno bico de inserção, bordas lisas espessadas, sulcos/rugas profundas, cotilédones amarelos ou asas/endocarpo) e (6) estado aparente (fresca, seca/ressecada ou indeterminada).
+b) Preencha \`speciesCrossCheck\` dando foco prioritário na comparação rigorosa contra todos os registros visuais das 4 espécies-chave (*Paubrasilia echinata*, *Enterolobium glaziovii*, *Macrolobium latifolium* e *Dalbergia nigra*), sem deixar de verificar TODAS as demais espécies do Banco Oficial e do Banco Pessoal da conta (${speciesNamesList}), explicando exatamente qual registro visual/traço confirmou a correspondência e quais traços descartaram as demais.
+c) Mesmo que a foto enviada tenha leve sombra, iluminação irregular, leve desfoque ou ângulo levemente inclinado, aproveite ao máximo os detalhes visíveis (e a vista auxiliar de sombras quando presente) para identificar a espécie exata nos bancos do aplicativo quando houver convergência consistente para uma única espécie (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
+d) Caso haja semelhança próxima ou dúvida (ou foto realmente impossível de enxergar / espécie fora dos bancos internos), defina \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`, preencha \`mostLikelyDatabaseMatch\` apontando a correspondência mais provável com base DIRETA nas imagens armazenadas no aplicativo (ou \`scientificName: ""\` se não houver semelhança com nenhuma espécie armazenada), preencha \`candidateComparisons\` (2 a 3 candidatas mais próximas com diferenças decisivas) e \`fabaceaeCandidate\` / \`fabaceaeHypotheses\` se aparentar estar fora do banco — SEM inventar nenhuma informação que não esteja nos bancos de dados. Retorne apenas o JSON estruturado.`;
 
     const userImageParts: GeminiReferencePart[] = [
       { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId} (USE PARA COR E BRILHO REAIS)]:` },
@@ -1900,7 +2190,7 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
               candidateComparisons: {
                 type: Type.ARRAY,
                 description:
-                  'Quando isMatchedSeed for false, liste as 2 ou 3 espécies candidatas mais prováveis do banco ou de Fabaceae com o motivo da semelhança e as diferenças morfológicas decisivas entre elas.',
+                  'Quando isMatchedSeed for false, liste em ordem de proximidade visual as 2 ou 3 espécies candidatas mais prováveis (priorizando as espécies efetivamente armazenadas nos bancos do aplicativo) com o motivo da semelhança baseado diretamente nas imagens armazenadas e as diferenças morfológicas decisivas entre elas.',
                 items: {
                   type: Type.OBJECT,
                   properties: {
@@ -1908,32 +2198,59 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
                     popularName: { type: Type.STRING },
                     similarityReason: {
                       type: Type.STRING,
-                      description: 'Quais traços visíveis na foto lembram esta candidata.',
+                      description: 'Quais traços visíveis na foto coincidem com as imagens armazenadas desta candidata.',
                     },
                     keyDifferences: {
                       type: Type.STRING,
                       description:
-                        'Diferenças morfológicas decisivas (formato, hilo, pleurograma, textura, brilho, proporção ou estado fresco/seco) para distingui-la das demais candidatas.',
+                        'Diferenças morfológicas decisivas (formato, hilo, pleurograma, textura, brilho, tamanho relativo ou estado fresco/seco) para distingui-la das demais candidatas.',
                     },
                   },
                   required: ['scientificName', 'similarityReason', 'keyDifferences'],
                 },
               },
+              mostLikelyDatabaseMatch: {
+                type: Type.OBJECT,
+                description:
+                  'Em caso de semelhança próxima ou dúvida (mesmo com isMatchedSeed: false), indique a correspondência MAIS PROVÁVEL entre as espécies efetivamente armazenadas nos bancos de dados do aplicativo com base DIRETA nas imagens armazenadas (formato, cor, textura, tamanho relativo e marcas), sem inventar informações. Se nenhuma espécie armazenada no app se assemelhar, retorne scientificName vazio.',
+                properties: {
+                  scientificName: {
+                    type: Type.STRING,
+                    description:
+                      'Nome científico exato de uma espécie cadastrada no Banco Oficial ou no Banco Pessoal da conta, ou string vazia se não houver semelhança visual com nenhuma delas.',
+                  },
+                  databaseOrigin: {
+                    type: Type.STRING,
+                    description: 'Origem no app: "Banco de Dados Oficial" ou "Banco de Dados Pessoal da Conta".',
+                  },
+                  visualSimilarityBasis: {
+                    type: Type.STRING,
+                    description:
+                      'Base visual direta comparada contra as imagens armazenadas (formato, coloração, textura, tamanho relativo e marcas).',
+                  },
+                  doubtOrLimitation: {
+                    type: Type.STRING,
+                    description:
+                      'Motivo objetivo da dúvida ou semelhança próxima que impediu confirmação absoluta.',
+                  },
+                },
+                required: ['scientificName', 'visualSimilarityBasis', 'doubtOrLimitation'],
+              },
               fabaceaeCandidate: {
                 type: Type.STRING,
                 description:
-                  'Quando isMatchedSeed for false e a imagem for semente ou ramo/folha/flor/fruto compatível com FABACEAE fora das espécies oficiais, informe a melhor hipótese taxonômica (gênero, subfamília ou espécie provável em Fabaceae, ex.: "Inga edulis", "Senna macranthera", "Machaerium sp.") para facilitar a busca no speciesLink, Jabot e Reflora; caso não seja vegetal, string vazia.',
+                  'Quando isMatchedSeed for false e a imagem for semente ou ramo/folha/flor/fruto compatível com FABACEAE fora das espécies armazenadas no app, informe a melhor hipótese taxonômica (gênero, subfamília ou espécie provável em Fabaceae) para facilitar a busca no speciesLink, Jabot e Reflora; caso não seja vegetal, string vazia.',
               },
               fabaceaeHypotheses: {
                 type: Type.ARRAY,
                 items: { type: Type.STRING },
                 description:
-                  'Quando isMatchedSeed for false e isPlantMaterial for true, informe até 3 nomes científicos binomiais (espécies brasileiras de FABACEAE fora das oficiais, ex.: ["Inga edulis", "Senna macranthera", "Hymenaea courbaril"]) morfologicamente mais compatíveis com a imagem para consulta automática ao vivo nos portais Reflora (JBRJ), Jabot e speciesLink. Se não for vegetal ou não houver hipótese plausível, retorne [].',
+                  'Quando isMatchedSeed for false e isPlantMaterial for true, informe até 3 nomes científicos binomiais (espécies brasileiras de FABACEAE fora das armazenadas no app) morfologicamente mais compatíveis com a imagem para consulta automática ao vivo nos portais Reflora (JBRJ), Jabot e speciesLink. Se não for vegetal ou não houver hipótese plausível, retorne [].',
               },
               pdfEvidence: {
                 type: Type.STRING,
                 description:
-                  'Síntese técnica da comparação cruzada com o banco oficial e pranchas de referência (ou pistas úteis para consulta nos herbários digitais).',
+                  'Síntese técnica da comparação cruzada com os bancos de dados internos do aplicativo e imagens armazenadas (sem inventar dados ausentes do banco).',
               },
               limitations: {
                 type: Type.STRING,
@@ -1973,6 +2290,7 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
               'morphologicalJustification',
               'differentialComparison',
               'candidateComparisons',
+              'mostLikelyDatabaseMatch',
               'fabaceaeCandidate',
               'fabaceaeHypotheses',
               'pdfEvidence',
@@ -2161,13 +2479,61 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
       .toLowerCase()
       .startsWith('insuficiente');
 
-    // Hydrate confirmed seed match deterministically ONLY from official verified main-bank profiles
+    // Hydrate confirmed seed match deterministically ONLY from verified in-app databases
+    // (Official Main Bank + authenticated user's OWN Personal Database — zero invented data)
     const verificationLower = String(parsed.verificationResult || '').trim().toLowerCase();
-    const matchedProfile = mainBankProfiles.find(
+    const matchedOfficialProfile = mainBankProfiles.find(
       (p) =>
         p.scientificName.toLowerCase() === verificationLower ||
         (p.searchAliases || []).some((alias) => alias.toLowerCase() === verificationLower)
     );
+    const matchedPersonalProfile = !matchedOfficialProfile
+      ? personalSpecies.find(
+          (p) =>
+            p.scientificName.toLowerCase() === verificationLower ||
+            p.popularName.toLowerCase() === verificationLower
+        )
+      : undefined;
+
+    const findInAppSpeciesByName = (
+      rawName: string
+    ): {
+      scientificName: string;
+      popularName: string;
+      sourceLabel: string;
+      differentialNote: string;
+    } | null => {
+      const target = rawName.trim().toLowerCase();
+      if (!target) return null;
+      const off = mainBankProfiles.find(
+        (p) =>
+          p.scientificName.toLowerCase() === target ||
+          p.popularName.toLowerCase() === target ||
+          (p.searchAliases || []).some((alias) => alias.toLowerCase() === target)
+      );
+      if (off) {
+        return {
+          scientificName: off.scientificName,
+          popularName: off.popularName,
+          sourceLabel: 'Banco de Dados Oficial',
+          differentialNote: off.differentialDiagnosis,
+        };
+      }
+      const pers = personalSpecies.find(
+        (p) =>
+          p.scientificName.toLowerCase() === target ||
+          p.popularName.toLowerCase() === target
+      );
+      if (pers) {
+        return {
+          scientificName: pers.scientificName,
+          popularName: pers.popularName,
+          sourceLabel: 'Banco de Dados Pessoal da Conta',
+          differentialNote: pers.notes || pers.seedTable.shapeContour,
+        };
+      }
+      return null;
+    };
 
     const buildExtractedMorphologySummary = (): string => {
       const segments: string[] = [];
@@ -2192,14 +2558,19 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
     const differentialComparison =
       (typeof parsed.differentialComparison === 'string' &&
         parsed.differentialComparison.trim()) ||
-      (matchedProfile ? matchedProfile.differentialDiagnosis : '');
+      (matchedOfficialProfile
+        ? matchedOfficialProfile.differentialDiagnosis
+        : matchedPersonalProfile
+          ? matchedPersonalProfile.notes || `Registro armazenado no Banco de Dados Pessoal (${matchedPersonalProfile.scientificName}).`
+          : '');
 
     // Server-side Extreme Precision anti-false-positive guardrail:
-    // Confirm ONLY when isMatchedSeed=true, exact official profile exists, confidence is Alta/Média-alta,
-    // and image quality is NOT Insuficiente.
+    // Confirm ONLY when isMatchedSeed=true, exact in-app database profile exists (Official or Personal),
+    // confidence is Alta/Média-alta, and image quality is NOT Insuficiente.
+    const hasVerifiedInAppMatch = Boolean(matchedOfficialProfile || matchedPersonalProfile);
     const isErrorResult =
       !parsed.isMatchedSeed ||
-      !matchedProfile ||
+      !hasVerifiedInAppMatch ||
       !parsed.verificationResult ||
       String(parsed.verificationResult).toLowerCase().includes('erro de verificação') ||
       !isHighConfidence ||
@@ -2210,12 +2581,13 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
       const fabaceaeCandidate =
         typeof parsed.fabaceaeCandidate === 'string' ? parsed.fabaceaeCandidate.trim() : '';
 
-      const officialNamesSet = new Set(
-        mainBankProfiles.flatMap((p) => [
+      const officialNamesSet = new Set([
+        ...mainBankProfiles.flatMap((p) => [
           p.scientificName.toLowerCase(),
           ...(p.searchAliases || []).map((a) => a.toLowerCase()),
-        ])
-      );
+        ]),
+        ...personalSpecies.map((p) => p.scientificName.toLowerCase()),
+      ]);
 
       const rawHypotheses: string[] = Array.isArray(parsed.fabaceaeHypotheses)
         ? parsed.fabaceaeHypotheses
@@ -2586,7 +2958,21 @@ Retorne apenas JSON válido.`,
           ? extracted.apparentState.trim()
           : undefined;
 
-      const candidateComparisons: CandidateSpeciesComparison[] = Array.isArray(
+      // Grounded most-likely match strictly verified against stored in-app database records (zero invented data)
+      const rawMostLikely = parsed.mostLikelyDatabaseMatch || {};
+      const groundedMostLikely = findInAppSpeciesByName(
+        String(rawMostLikely.scientificName || '')
+      );
+      const mostLikelyVisualBasis =
+        typeof rawMostLikely.visualSimilarityBasis === 'string'
+          ? rawMostLikely.visualSimilarityBasis.trim()
+          : '';
+      const mostLikelyDoubtReason =
+        typeof rawMostLikely.doubtOrLimitation === 'string'
+          ? rawMostLikely.doubtOrLimitation.trim()
+          : '';
+
+      const parsedCandidates: CandidateSpeciesComparison[] = Array.isArray(
         parsed.candidateComparisons
       )
         ? parsed.candidateComparisons
@@ -2596,17 +2982,20 @@ Retorne apenas JSON válido.`,
               const sim = String(item?.similarityReason || '').trim();
               const diff = String(item?.keyDifferences || '').trim();
               if (!sci || (!sim && !diff)) return null;
-              const pop =
-                typeof item?.popularName === 'string' && item.popularName.trim()
+              const storedMatch = findInAppSpeciesByName(sci);
+              const pop = storedMatch
+                ? `${storedMatch.popularName} (${storedMatch.sourceLabel})`
+                : typeof item?.popularName === 'string' && item.popularName.trim()
                   ? item.popularName.trim()
-                  : mainBankProfiles.find(
-                      (p) => p.scientificName.toLowerCase() === sci.toLowerCase()
-                    )?.popularName;
+                  : undefined;
               return {
-                scientificName: sci,
+                scientificName: storedMatch ? storedMatch.scientificName : sci,
                 popularName: pop,
-                similarityReason: sim || 'Traços morfológicos parcialmente compatíveis com a foto.',
-                keyDifferences: diff || 'Requer foto mais nítida para distinguir hilo, pleurograma e textura.',
+                similarityReason: sim || 'Traços visuais parcialmente compatíveis com as imagens armazenadas.',
+                keyDifferences:
+                  diff ||
+                  storedMatch?.differentialNote ||
+                  'Requer foto mais nítida para distinguir formato, hilo, pleurograma e textura.',
               } as CandidateSpeciesComparison;
             })
             .filter(
@@ -2614,6 +3003,40 @@ Retorne apenas JSON válido.`,
                 c !== null
             )
         : [];
+
+      const candidateComparisons: CandidateSpeciesComparison[] = [];
+      if (groundedMostLikely) {
+        const existingIdx = parsedCandidates.findIndex(
+          (c) =>
+            c.scientificName.toLowerCase() === groundedMostLikely.scientificName.toLowerCase()
+        );
+        const existing = existingIdx >= 0 ? parsedCandidates[existingIdx] : null;
+        candidateComparisons.push({
+          scientificName: groundedMostLikely.scientificName,
+          popularName: `${groundedMostLikely.popularName} · Correspondência mais provável (${groundedMostLikely.sourceLabel})`,
+          similarityReason:
+            mostLikelyVisualBasis ||
+            existing?.similarityReason ||
+            'Semelhança visual direta com as imagens armazenadas no banco de dados do aplicativo.',
+          keyDifferences:
+            mostLikelyDoubtReason ||
+            existing?.keyDifferences ||
+            groundedMostLikely.differentialNote,
+        });
+        for (let i = 0; i < parsedCandidates.length; i++) {
+          if (i === existingIdx) continue;
+          if (candidateComparisons.length >= 3) break;
+          candidateComparisons.push(parsedCandidates[i]);
+        }
+      } else {
+        candidateComparisons.push(...parsedCandidates.slice(0, 3));
+      }
+
+      const mostLikelySummaryPrefix = groundedMostLikely
+        ? `Correspondência mais provável com base direta nas imagens armazenadas no aplicativo: ${groundedMostLikely.scientificName} (${groundedMostLikely.popularName} — ${groundedMostLikely.sourceLabel}).${mostLikelyVisualBasis ? ` Semelhança visual: ${mostLikelyVisualBasis}.` : ''}${mostLikelyDoubtReason ? ` Ponto de dúvida: ${mostLikelyDoubtReason}.` : ''} `
+        : '';
+
+      const finalJustificationWithMostLikely = `${mostLikelySummaryPrefix}${finalJustification}`.trim();
 
       res.json({
         requestId,
@@ -2627,21 +3050,25 @@ Retorne apenas JSON válido.`,
         confidence: isInsufficientImageQuality
           ? 'Incerta (qualidade da foto insuficiente)'
           : confidenceText ||
-            (portalComparison.hasVisualMatch
-              ? 'Hipótese em FABACEAE via portais autorizados (fora do banco oficial)'
-              : isVegetativeOrBranchPhoto
-                ? 'Análise vegetativa (fora do banco oficial)'
-                : 'Incompatível'),
+            (groundedMostLikely
+              ? `Semelhança próxima com ${groundedMostLikely.scientificName} (requer confirmação visual)`
+              : portalComparison.hasVisualMatch
+                ? 'Hipótese em FABACEAE via portais autorizados (fora do banco oficial)'
+                : isVegetativeOrBranchPhoto
+                  ? 'Análise vegetativa (fora do banco oficial)'
+                  : 'Incompatível'),
         imageQuality: imageQualityText || 'Avaliação de nitidez/iluminação pendente.',
-        morphologicalJustification: finalJustification,
+        morphologicalJustification: finalJustificationWithMostLikely,
         differentialComparison:
           differentialComparison ||
-          (isVegetativeOrBranchPhoto
-            ? 'Os caracteres do ramo/folhagem não coincidiram integralmente com as 7 espécies oficiais do banco principal — confira a comparação cruzada com Reflora, Jabot e speciesLink abaixo.'
-            : 'Nenhuma das 7 espécies do banco apresentou compatibilidade completa em formato, hilo, pleurograma, textura do tegumento e proporção.'),
+          (groundedMostLikely
+            ? `Mais próxima de ${groundedMostLikely.scientificName} (${groundedMostLikely.popularName}) com base nas imagens armazenadas: ${groundedMostLikely.differentialNote}`
+            : isVegetativeOrBranchPhoto
+              ? 'Os caracteres do ramo/folhagem não coincidiram integralmente com as espécies dos bancos internos — confira a comparação cruzada com Reflora, Jabot e speciesLink abaixo.'
+              : 'Nenhuma das espécies dos bancos internos apresentou compatibilidade completa em formato, coloração, textura, tamanho relativo e marcas da semente.'),
         candidateComparisons: candidateComparisons.length > 0 ? candidateComparisons : undefined,
         pdfEvidence:
-          `${rejectionReasonPrefix}${parsed.pdfEvidence || (isVegetativeOrBranchPhoto ? 'Material vegetativo/ramo analisado e confrontado com registros oficiais de FABACEAE no Reflora (JBRJ), Jabot e speciesLink.' : 'A amostra enviada não pôde ser confirmada com segurança em nenhuma das 7 espécies do banco principal; o sistema executou a consulta e comparação cruzada em FABACEAE nos portais Reflora (JBRJ), Jabot e speciesLink.')}`.trim(),
+          `${mostLikelySummaryPrefix}${rejectionReasonPrefix}${parsed.pdfEvidence || (isVegetativeOrBranchPhoto ? 'Material vegetativo/ramo analisado e confrontado com todos os bancos do aplicativo e registros oficiais de FABACEAE no Reflora (JBRJ), Jabot e speciesLink.' : 'A amostra enviada foi comparada com todos os bancos de dados do aplicativo e confrontada em FABACEAE nos portais Reflora (JBRJ), Jabot e speciesLink.')}`.trim(),
         limitations:
           parsed.limitations || portalComparison.branchPhotoGuidance || defaultBranchGuidance,
         seedTable: {
@@ -2659,12 +3086,14 @@ Retorne apenas JSON válido.`,
             obs.associatedStructures || extracted.fabaceaeStructures || analyzedPartText,
         },
         fabaceaeFallback,
-        notPlantReason: finalJustification,
+        notPlantReason: finalJustificationWithMostLikely,
         foundInArboretum: false,
         expandedToHerbaria: true,
         matchedCatalogId: '',
         databaseSource:
-          'Banco Principal SementIA -> Comparação Cruzada FABACEAE (Reflora / Jabot / speciesLink)',
+          personalSpecies.length > 0
+            ? 'Banco Oficial + Banco Pessoal SementIA -> Comparação Cruzada FABACEAE (Reflora / Jabot / speciesLink)'
+            : 'Banco Principal SementIA -> Comparação Cruzada FABACEAE (Reflora / Jabot / speciesLink)',
         materialType: analyzedPartText,
         scientificName: '',
         popularName: '',
@@ -2691,43 +3120,94 @@ Retorne apenas JSON válido.`,
         ? extracted.apparentState.trim()
         : undefined;
 
+    if (matchedPersonalProfile && !matchedOfficialProfile) {
+      const normalizedPersonal = {
+        requestId,
+        userId: resolvedUserId,
+        isMatchedSeed: true,
+        isPlantMaterial: true,
+        verificationResult: matchedPersonalProfile.scientificName,
+        catalogStatus: 'Catalogado',
+        analyzedPart: parsed.analyzedPart || 'Semente',
+        apparentState: apparentStateText,
+        confidence: confidenceText || 'Alta',
+        imageQuality: imageQualityText || 'Adequada para análise morfológica.',
+        morphologicalJustification,
+        differentialComparison:
+          differentialComparison ||
+          matchedPersonalProfile.notes ||
+          `Correspondência confirmada com o registro armazenado no Banco de Dados Pessoal (${matchedPersonalProfile.scientificName}).`,
+        pdfEvidence:
+          parsed.pdfEvidence ||
+          `Correspondência visual confirmada com as imagens armazenadas no Banco de Dados Pessoal da conta para ${matchedPersonalProfile.scientificName} (${matchedPersonalProfile.popularName}).`,
+        limitations:
+          parsed.limitations ||
+          'Dados exibidos exatamente conforme cadastrados no Banco de Dados Pessoal da conta.',
+        foundInArboretum: true,
+        expandedToHerbaria: false,
+        matchedCatalogId: matchedPersonalProfile.id,
+        databaseSource: 'Banco de Dados Pessoal da Conta · SementIA',
+        materialType: parsed.analyzedPart || 'Semente',
+        scientificName: matchedPersonalProfile.scientificName,
+        popularName: matchedPersonalProfile.popularName,
+        family: matchedPersonalProfile.family,
+        genus: matchedPersonalProfile.genus,
+        plantType: matchedPersonalProfile.plantType,
+        origin: matchedPersonalProfile.origin,
+        environment: matchedPersonalProfile.environment,
+        reproduction: matchedPersonalProfile.reproduction,
+        height: matchedPersonalProfile.height,
+        leaves: matchedPersonalProfile.leaves,
+        flowers: matchedPersonalProfile.flowers,
+        flowering: matchedPersonalProfile.flowering,
+        fruits: matchedPersonalProfile.fruits,
+        seeds: matchedPersonalProfile.seeds,
+        seedTable: matchedPersonalProfile.seedTable,
+        summary: morphologicalJustification || parsed.pdfEvidence,
+        referenceImages: matchedPersonalProfile.plates.map((pl) => pl.url),
+      };
+      res.json(normalizedPersonal);
+      return;
+    }
+
+    const confirmedOfficial = matchedOfficialProfile!;
     const normalized = {
       requestId,
       userId: resolvedUserId,
       isMatchedSeed: true,
       isPlantMaterial: true,
-      verificationResult: matchedProfile.scientificName,
+      verificationResult: confirmedOfficial.scientificName,
       catalogStatus: 'Catalogado',
       analyzedPart: parsed.analyzedPart || 'Semente',
       apparentState: apparentStateText,
       confidence: confidenceText || 'Alta',
       imageQuality: imageQualityText || 'Adequada para análise morfológica.',
       morphologicalJustification,
-      differentialComparison: differentialComparison || matchedProfile.differentialDiagnosis,
+      differentialComparison: differentialComparison || confirmedOfficial.differentialDiagnosis,
       pdfEvidence: parsed.pdfEvidence || morphologicalJustification,
       limitations: parsed.limitations || 'Nenhuma limitação relevante.',
       foundInArboretum: true,
       expandedToHerbaria: false,
       matchedCatalogId: parsed.matchedCatalogId || '',
-      databaseSource: `${matchedProfile.pdfFile} · Programa Arboretum / Banco Exclusivo de PDFs`,
+      databaseSource: `${confirmedOfficial.pdfFile} · Programa Arboretum / Banco Exclusivo de PDFs`,
       materialType: parsed.analyzedPart || 'Semente',
-      scientificName: matchedProfile.scientificName,
-      popularName: matchedProfile.popularName,
-      family: matchedProfile.family,
-      genus: matchedProfile.genus,
-      plantType: matchedProfile.plantType,
-      origin: matchedProfile.origin,
-      environment: matchedProfile.environment,
-      reproduction: matchedProfile.reproduction,
-      height: matchedProfile.height,
-      leaves: matchedProfile.leaves,
-      flowers: matchedProfile.flowers,
-      flowering: matchedProfile.flowering,
-      fruits: matchedProfile.fruits,
-      seeds: matchedProfile.seeds,
-      seedTable: matchedProfile.seedTable,
+      scientificName: confirmedOfficial.scientificName,
+      popularName: confirmedOfficial.popularName,
+      family: confirmedOfficial.family,
+      genus: confirmedOfficial.genus,
+      plantType: confirmedOfficial.plantType,
+      origin: confirmedOfficial.origin,
+      environment: confirmedOfficial.environment,
+      reproduction: confirmedOfficial.reproduction,
+      height: confirmedOfficial.height,
+      leaves: confirmedOfficial.leaves,
+      flowers: confirmedOfficial.flowers,
+      flowering: confirmedOfficial.flowering,
+      fruits: confirmedOfficial.fruits,
+      seeds: confirmedOfficial.seeds,
+      seedTable: confirmedOfficial.seedTable,
       summary: morphologicalJustification || parsed.pdfEvidence,
-      referenceImages: matchedProfile.plates.map((pl) => pl.url),
+      referenceImages: confirmedOfficial.plates.map((pl) => pl.url),
     };
 
     res.json(normalized);
