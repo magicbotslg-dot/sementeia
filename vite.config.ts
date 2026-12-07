@@ -3,16 +3,16 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { defineConfig } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig, type PluginOption } from 'vite';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig(() => {
-  return {
-    plugins: [
-      react(),
-      tailwindcss(),
+export default defineConfig(async ({ command }) => {
+  const plugins: PluginOption[] = [react(), tailwindcss()];
+
+  if (command === 'build') {
+    const { VitePWA } = await import('vite-plugin-pwa');
+    plugins.push(
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: null,
@@ -108,7 +108,29 @@ export default defineConfig(() => {
         devOptions: {
           enabled: false,
         },
-      }),
+      })
+    );
+  } else {
+    plugins.push({
+      name: 'dev-virtual-pwa-register-stub',
+      resolveId(id: string) {
+        if (id === 'virtual:pwa-register') {
+          return '\0virtual:pwa-register';
+        }
+        return null;
+      },
+      load(id: string) {
+        if (id === '\0virtual:pwa-register') {
+          return 'export function registerSW() { return async () => {}; }';
+        }
+        return null;
+      },
+    });
+  }
+
+  return {
+    plugins: [
+      ...plugins,
       // Copies src/assets into dist/ and strips unused chat-upload attachments
       // from dist/assets/aistudio so mobile/preview deployments stay fast and lean.
       {

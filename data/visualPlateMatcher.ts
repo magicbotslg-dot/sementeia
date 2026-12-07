@@ -160,13 +160,15 @@ let inFlightIndexKey = '';
 let inFlightIndexPromise: Promise<IndexedPlate[]> | null = null;
 
 function resolvePlateAbsPath(rootDir: string, plate: ReferencePlate): string | null {
-  const candidates = [
-    path.resolve(rootDir, plate.filePath),
-    path.resolve(rootDir, 'dist', plate.url.replace(/^\/+/, '')),
-  ];
+  const candidates: string[] = [];
+  // Prefer compact visionFilePath first since signature extraction downscales to 160px anyway
   if (plate.visionFilePath) {
     candidates.push(path.resolve(rootDir, plate.visionFilePath));
   }
+  candidates.push(
+    path.resolve(rootDir, plate.filePath),
+    path.resolve(rootDir, 'dist', plate.url.replace(/^\/+/, ''))
+  );
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
       return candidate;
@@ -240,7 +242,7 @@ async function buildPlateIndex(
   }
 
   const index: IndexedPlate[] = [];
-  const BATCH_SIZE = 8;
+  const BATCH_SIZE = 2;
   for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
     const batch = tasks.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
@@ -257,6 +259,8 @@ async function buildPlateIndex(
     for (const r of results) {
       if (r) index.push(r);
     }
+    // Yield between small batches so Vite/Express requests remain responsive
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   return index;

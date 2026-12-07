@@ -708,6 +708,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     additionalPdfFiles: [
       'Enterolobium_glaziovii_Amostras_L4341_L4760.pdf',
       'Enterolobium_glaziovii_Orelha_de_macaco.pdf',
+      'Orelha_de_macaco_Enterolobium_glaziovii.pdf',
     ],
     scientificName: 'Enterolobium glaziovii',
     searchAliases: ['Orelha de macaco'],
@@ -735,28 +736,31 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         'Nativa e endêmica do Brasil (BA, ES, MG, RJ — Reflora / Flora e Funga do Brasil, JBRJ).',
       environment: 'Mata Atlântica — Floresta Ombrófila (Reflora / JBRJ).',
       shapeContour:
-        'Oval-oblongo a estreito-elíptico ou levemente obovado, contorno regular com extremidades arredondadas (uma ocasionalmente mais afilada — evidenciado nas amostras L.4341, L.4760 e nas pranchas em folha branca/A4).',
+        'Oval-oblongo a elíptico ou levemente obovado de contorno contínuo (SEM cava profunda de rim), frequentemente com pequena projeção/saliência discreta em uma extremidade (hilo/base — evidenciado nas amostras L.4341, L.4760, nos registros A4 e em Orelha_de_macaco_Enterolobium_glaziovii.pdf).',
       proportion:
         'Porte visivelmente menor e mais estreito que Enterolobium contortisiliquum (~0,9 a 1,2 cm, cerca de 1 quadrado grande no papel milimetrado azul — amostras L.4341 e L.4760).',
       thicknessAngle:
         'Túrgida/abaulada e espessa em proporção ao porte reduzido (pequeno grão ovalado/cilíndrico-comprimido, nunca achatada como moeda), uniforme sobre folha branca/A4, em grade ou em pilha densa sobre fundo preto.',
       color:
-        'Âmbar-alaranjado/caramelo-dourado vivo (amostra L.4341), castanho-amarelado, castanho-claro, castanho-escuro, ocre ou mel/dourado-amarronzado (ocasionalmente com centro acinzentado/oliva na amostra L.4760), com pleurograma ovalado nítido na face lateral.',
-      glossTexture: 'Tegumento muito liso e fortemente lustroso/brilhante.',
+        'Marrom-castanha/ferrugínea mais clara e quente (frequentemente com centro/face mais escuro delimitado pelo pleurograma ovalado e bordas mais claras), além de âmbar-alaranjado/caramelo-dourado vivo (amostra L.4341), castanho-amarelado, castanho-claro, ocre ou mel/dourado-amarronzado (ocasionalmente com centro acinzentado/oliva na amostra L.4760).',
+      glossTexture:
+        'Tegumento mais liso com brilho acetinado/moderado a fortemente lustroso/polido.',
       associatedStructures:
         'Fruto lenhoso recurvado/reniforme (verde imaturo com manchas pardas no ramo; marrom-arroxeado/escuro e fortemente tuberculado/rugoso quando seco em papel quadriculado) e folhas bipinadas plumosas com numerosos folíolos lineares (amostras L.4341 e L.4760).',
     },
-    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo "Enterolobium glaziovii — Orelha de macaco.pdf" com 4 fotos em vista superior sobre fundo claro/folha branca A4 e o Registro Fotográfico de Amostras — Amostras L.4341 e L.4760): sementes em vista superior sobre folha branca/A4 (4 pranchas oficiais mostrando sementes castanho-amareladas a castanho-escuras brilhantes com pleurograma), em grade 4×4 sobre papel quadriculado azul (L.4341 em tom âmbar-alaranjado/caramelo vivo; L.4760 em tom ocre/castanho-claro/oliva), lote denso em fundo preto (L.4760) e registros complementares de fruto maduro, fruto verde imaturo e ramo foliar.
-- Formato geral (vista frontal/plana): Oval-oblongo a estreito-elíptico ou levemente obovado, visivelmente menor e mais estreito que as sementes de Enterolobium contortisiliquum, com contorno regular e extremidades arredondadas (uma delas ocasionalmente levemente mais afilada).
+    seedMorphologyGuide: `- Referências fotográficas oficiais (incluindo "Orelha_de_macaco_Enterolobium_glaziovii.pdf" com 10 fotos em folha branca/clara, os registros diretos A4 de sementes marrom-castanhas brilhantes com centro mais escuro/pleurograma, "Enterolobium glaziovii — Orelha de macaco.pdf" e o Registro Fotográfico de Amostras — Amostras L.4341 e L.4760): sementes pequenas, lisas, ovaladas a elípticas/oblongas de contorno contínuo (sem cava profunda de rim), frequentemente com pequena projeção/saliência discreta em uma extremidade, cor marrom-castanha/ferrugínea mais clara e quente com centro/face mais escuro e bordas mais claras em folha branca/A4, grade 4×4 sobre papel quadriculado azul (L.4341 em tom âmbar-alaranjado/caramelo vivo; L.4760 em tom ocre/castanho-claro/oliva), lote denso em fundo preto (L.4760) e registros complementares de fruto maduro, fruto verde imaturo e ramo foliar.
+- Formato geral (vista frontal/plana): Oval-oblongo a elíptico ou levemente obovado de contorno contínuo (SEM cava profunda reniforme), frequentemente com pequena projeção/saliência discreta em uma extremidade; visivelmente menor e mais estreito que as sementes de Enterolobium contortisiliquum.
 - Escala e proporção (especialmente em papel milimetrado azul — L.4341 e L.4760): Porte visivelmente reduzido e estreito (aprox. 0,9 a 1,2 cm, ocupando cerca de 1 quadrado grande do papel milimetrado azul).
 - Perfil/espessura: Túrgido/abaulado e espesso em proporção ao seu tamanho reduzido (pequeno grão ovalado/cilíndrico-comprimido, nunca achatado como moeda).
-- Variação de ângulo, fundo e lote: Sobre folha branca/A4 ("Enterolobium glaziovii — Orelha de macaco.pdf") evidencia nitidamente a silhueta oval-oblonga compacta, o brilho do tegumento, o pleurograma ovalado central e tons castanho-amarelados a escuros; de cima em grade exibe formato oval-alongado compacto; em pilha densa no fundo preto (L.4760) mantém aspecto de grãos pequenos, cheinhos, lustrosos e uniformes.
-- Coloração e superfície: Tegumento muito liso e fortemente lustroso/brilhante, abrangendo desde tons vivos de caramelo/âmbar-alaranjado (L.4341) até castanho-amarelado, castanho-claro, ocre, mel/dourado-amarronzado ou castanho-escuro com centro acinzentado/oliva (L.4760, L.4866 e pranchas A4), frequentemente com linha/pleurograma ovalado nítido na face lateral.`,
+- Variação de ângulo, fundo e lote: Sobre folha branca/A4 evidencia nitidamente a silhueta oval-oblonga/elíptica contínua com pequena ponta/saliência discreta em uma extremidade, o brilho acetinado/lustroso do tegumento marrom-castanho/ferrugíneo quente e o centro levemente mais escuro delimitado pelo pleurograma ovalado com bordas mais claras; de cima em grade exibe formato oval-alongado compacto; em pilha densa no fundo preto (L.4760) mantém aspecto de grãos pequenos, cheinhos, lustrosos e uniformes.
+- Coloração e superfície: Tegumento mais liso com brilho acetinado/moderado a fortemente lustroso, abrangendo marrom-castanho/ferrugíneo quente com centro mais escuro e bordas mais claras (Orelha_de_macaco_Enterolobium_glaziovii.pdf e registros sobre folha branca A4), caramelo/âmbar-alaranjado vivo (L.4341), castanho-amarelado, castanho-claro, ocre, mel/dourado-amarronzado ou castanho-escuro com centro acinzentado/oliva (L.4760, L.4866 e pranchas A4).`,
     otherPartsDifferentiation: `- Fruto / Vagem (L.4341 / L.4760 e PDF principal): Fruto lenhoso espesso, recurvado/reniforme (em forma de orelha/rim fechado): verde-claro com manchas pardas quando imaturo no ramo, tornando-se escuro (marrom-enegrecido a castanho-arroxeado) com superfície fortemente tuberculada/verrucosa e profundamente rugosa quando seco.
 - Ramo e Folhas (L.4341 / L.4760): Folhas bipinadas com pinas longas e folíolos muito numerosos, lineares, estreitos e paralelos (aspecto plumoso/delicado), inseridos em ramos acinzentados/pardos.`,
     differentialDiagnosis:
-      'Considerar as variações documentadas em "Enterolobium glaziovii — Orelha de macaco.pdf" (sementes castanho-amareladas/escuras lustrosas em folha branca/A4), nas amostras L.4341 (caramelo/âmbar-alaranjado vivo em papel quadriculado) e L.4760 (ocre/castanho-claro/oliva em papel quadriculado e fundo preto), além da amostra L.4866. Diferencia-se diretamente de Enterolobium contortisiliquum pelo porte visivelmente menor e mais estreito (~1 quadrado grande no papel milimetrado azul, contra ~1,5 em E. contortisiliquum), pela coloração mais clara/âmbar-mel e superfície fortemente lustrosa das sementes com pleurograma ovalado nítido, além do fruto fortemente tuberculado/verrucoso e profundamente rugoso. Também contrastar claramente com sementes discoides achatadas (Paubrasilia echinata), sementes estreitas/alongadas castanho-escuras com rugas/estrias finas (Melanoxylon brauna) e sementes grandes/encorpadas com endocarpo alado (Schizolobium parahyba).',
+      'Considerar as variações documentadas em "Orelha_de_macaco_Enterolobium_glaziovii.pdf" (10 fotos em folha branca), nos registros diretos A4 (sementes pequenas, lisas, ovaladas/elípticas, marrom-castanhas/ferrugíneas quentes com centro mais escuro/pleurograma e bordas mais claras), em "Enterolobium glaziovii — Orelha de macaco.pdf", nas amostras L.4341 (caramelo/âmbar-alaranjado vivo em papel quadriculado) e L.4760 (ocre/castanho-claro/oliva em papel quadriculado e fundo preto), além da amostra L.4866. Diferencia-se nitidamente de Dalbergia nigra por ser ovalada a elíptica/oblonga de contorno contínuo (SEM cava profunda de rim), mais abaulada, de cor marrom-castanha/ferrugínea mais clara e quente (com centro mais escuro e bordas mais claras) e superfície mais lisa com brilho acetinado/moderado a forte (contra sementes achatadas reniformes marrom-escuras a quase pretas/arroxeadas e mais foscas/onduladas de D. nigra). Diferencia-se diretamente de Enterolobium contortisiliquum pelo porte visivelmente menor e mais estreito (~1 quadrado grande no papel milimetrado azul, contra ~1,5 em E. contortisiliquum), pela coloração castanho-ferrugínea/âmbar-mel lustrosa com pleurograma ovalado nítido e pelo fruto fortemente tuberculado/verrucoso. Contrastar também com sementes discoides achatadas (Paubrasilia echinata), sementes grandes profundamente sulcadas/enrugadas (Macrolobium latifolium), sementes estreitas/alongadas castanho-escuras estriadas (Melanoxylon brauna) e sementes grandes com endocarpo alado (Schizolobium parahyba).',
     authorizedSources: [
+      'Orelha_de_macaco_Enterolobium_glaziovii.pdf (3 páginas · 10 fotos oficiais de sementes ovaladas/elípticas marrom-castanhas/ferrugíneas com centro mais escuro e brilho acetinado sobre folha branca — Base prioritária local)',
+      'Registros fotográficos diretos de Enterolobium glaziovii (4 fotos sobre folha branca A4 — sementes pequenas marrom-castanhas brilhantes com centro mais escuro/pleurograma · Base oficial sementIA)',
       'Enterolobium glaziovii — Orelha de macaco.pdf (1 página · 4 fotos de sementes em vista superior sobre fundo claro/folha branca — Base prioritária local)',
       'Registro Fotográfico de Amostras — Enterolobium glaziovii (Enterolobium_glaziovii_Amostras_L4341_L4760.pdf — Amostras L.4341 e L.4760 · Base prioritária local)',
       'Enterolobium_glaziovii.pdf (Banco primário de PDFs do projeto)',
@@ -774,6 +778,140 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
           'public/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
         visionFilePath:
           'public/assets/reference/enterolobium_glaziovii/vision_catalogo_L4341_sementes_quad.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (marrom-castanha brilhante com pleurograma · folha branca A4 · foto 1)',
+        caption:
+          'Sementes pequenas, lisas, ovaladas/elípticas, marrom-castanhas brilhantes com centro levemente mais escuro/pleurograma sobre folha branca — Enterolobium glaziovii (registro oficial 1)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_01.jpg',
+        filePath:
+          'public/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_01.jpg',
+        visionFilePath:
+          'public/assets/reference/enterolobium_glaziovii/vision_a4_castanho_brilhante_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (marrom-castanha brilhante com pleurograma · folha branca A4 · foto 2)',
+        caption:
+          'Grupo de sementes pequenas lisas, ovaladas/elípticas marrom-castanhas brilhantes com centro mais escuro/pleurograma sobre folha branca — Enterolobium glaziovii (registro oficial 2)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_02.jpg',
+        filePath:
+          'public/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_02.jpg',
+        visionFilePath:
+          'public/assets/reference/enterolobium_glaziovii/vision_a4_castanho_brilhante_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (marrom-castanha brilhante espaçadas · folha branca A4 · foto 3)',
+        caption:
+          'Sementes pequenas ovaladas/elípticas marrom-castanhas brilhantes com pleurograma central escuro espaçadas sobre folha branca — Enterolobium glaziovii (registro oficial 3)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_03.jpg',
+        filePath:
+          'public/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_03.jpg',
+        visionFilePath:
+          'public/assets/reference/enterolobium_glaziovii/vision_a4_castanho_brilhante_03.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (close-up marrom-castanha brilhante com pleurograma · folha branca A4 · foto 4)',
+        caption:
+          'Close-up superior de sementes pequenas lisas ovaladas/elípticas marrom-castanhas brilhantes destacando brilho e pleurograma escuro central — Enterolobium glaziovii (registro oficial 4)',
+        url: '/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_04.jpg',
+        filePath:
+          'public/assets/reference/enterolobium_glaziovii/a4_castanho_brilhante_04.jpg',
+        visionFilePath:
+          'public/assets/reference/enterolobium_glaziovii/vision_a4_castanho_brilhante_04.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 1)',
+        caption:
+          'Sementes ovaladas/elípticas marrom-castanhas/ferrugíneas com centro mais escuro, bordas claras e pequena ponta discreta sobre folha branca — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 1)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_01.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_01.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 2)',
+        caption:
+          'Sementes ovaladas/elípticas marrom-castanhas espaçadas sobre folha branca evidenciando contorno contínuo e brilho acetinado — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 2)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_02.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_02.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 3)',
+        caption:
+          'Sementes ovaladas/elípticas marrom-castanhas com pleurograma central escuro sob iluminação suave em folha branca — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 3)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_03.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_03.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_03.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 4)',
+        caption:
+          'Sementes ovaladas/elípticas castanho-ferrugíneas de brilho acetinado sobre folha branca — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 4)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_04.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_04.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_04.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · agrupamento central · foto 5)',
+        caption:
+          'Grupo de sementes ovaladas/elípticas marrom-castanhas com pequena saliência discreta em uma extremidade — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 5)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_05.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_05.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_05.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 6)',
+        caption:
+          'Sementes dispersas marrom-castanhas brilhantes de contorno contínuo sobre folha branca — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 6)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_06.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_06.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_06.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · folha branca · foto 7)',
+        caption:
+          'Conjunto compacto de sementes ovaladas marrom-castanhas sobre folha branca — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 7)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_07.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_07.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_07.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · vista oblíqua com sombra · foto 8)',
+        caption:
+          'Vista oblíqua com iluminação direcional e sombra destacando volume abaulado e brilho acetinado — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 8)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_08.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_08.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_08.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · vista oblíqua · foto 9)',
+        caption:
+          'Sementes ovaladas marrom-castanhas sob luz lateral destacando brilho e bordas mais claras — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 9)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_09.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_09.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_09.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Orelha-de-macaco · vista superior com sombra · foto 10)',
+        caption:
+          'Sementes ovaladas/elípticas marrom-castanhas quentes sobre folha branca com leve sombra — Enterolobium glaziovii (Orelha_de_macaco_Enterolobium_glaziovii.pdf · foto 10)',
+        url: '/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_10.jpg',
+        filePath: 'public/assets/reference/enterolobium_glaziovii/pdf_orelha_macaco_10.jpg',
+        visionFilePath: 'public/assets/reference/enterolobium_glaziovii/vision_pdf_orelha_macaco_10.jpg',
         sendToVision: true,
       },
       {
@@ -1334,7 +1472,10 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
   {
     id: 'dalbergia-nigra',
     pdfFile: 'Dalbergia_nigra.pdf',
-    additionalPdfFiles: ['Dalbergia_nigra_jacaranda_da_bahia.pdf'],
+    additionalPdfFiles: [
+      'Dalbergia_nigra_jacaranda_da_bahia.pdf',
+      'Jacaranda_da_bahia_Dalbergia_nigra.pdf',
+    ],
     scientificName: 'Dalbergia nigra',
     searchAliases: ['jacarandá da bahia', 'jacaranda da bahia'],
     popularName: 'Jacarandá-da-Bahia',
@@ -1365,29 +1506,30 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
       environment:
         'Mata Atlântica (Floresta Ombrófila Densa e Floresta Estacional Semidecidual).',
       shapeContour:
-        'Reniforme a oblongo-elíptico ou ovalado-achatado, com contorno liso a levemente ondulado/reentrante na região do hilo, extremidades arredondadas e curvatura discreta a moderada conforme a semente.',
+        'Achatado e nitidamente reniforme (formato de rim/meia-lua/gancho com curvatura côncava pronunciada de um lado na região do hilo e lado oposto convexo), extremidades arredondadas e contorno curvo característico.',
       proportion:
-        'Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada.',
+        'Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada e sobre folha branca.',
       thicknessAngle:
         'Achatada e comprimida lateralmente, com espessura reduzida e perfil fino quando observada de lado ou em grupo.',
       color:
-        'Castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida, com variações de tonalidade entre unidades e conforme iluminação e fundo (malha azul, fundo escuro ou fundo branco/claro).',
+        'Marrom-escura a quase preta/arroxeada-escura (com reflexos marrom-avermelhados escuros sob luz), podendo variar a pardo-acinzentada escura conforme iluminação e fundo (malha azul, fundo escuro ou folha branca).',
       glossTexture:
-        'Tegumento liso a levemente estriado, rugoso ou fosco/acetinado, fino a moderadamente rígido, sem pleurograma evidente.',
+        'Superfície mais fosca a levemente rugosa/ondulada ou finamente estriada (menos lisa/vitrificada que Enterolobium), fina a moderadamente rígida e SEM pleurograma.',
       associatedStructures:
         'Frutos/vagens alongados, estreitos e achatados (samaróides/legumes indeiscentes), de coloração castanho-clara, acinzentada ou castanho-escura/avermelhada; ramos com folhas compostas de numerosos folíolos oblongos a elípticos e flores pequenas brancas/creme.',
     },
-    seedMorphologyGuide: `- Referências fotográficas oficiais ("Dalbergia nigra — jacarandá da bahia.pdf" com 4 fotos de sementes escuras reniformes/curvadas em vista superior sobre fundo claro/folha branca, Dalbergia_nigra.pdf / todas-as-imagens-v3.pdf e pranchas em fundo branco/claro): sementes pequenas, achatadas e reniformes/curvas em vista superior sobre fundo branco/claro (evidenciando contorno reniforme, reentrância hilar lateral nítida, coloração castanho-escura a marrom-avermelhada/enegrecida e superfície lisa a levemente estriada/acetinada sem pleurograma), além de grades milimetradas sobre papel quadriculado azul (grades 5×5, 6×5, 5×6 e 4×4), lotes densos sobre fundo preto, frutos/vagens alongados achatados, ramos com flores pequenas brancas/creme e ramos frutíferos com folhas compostas de numerosos folíolos oblongos a elípticos.
-- Formato e contorno: Reniforme a oblongo-elíptico ou ovalado-achatado, com contorno liso a levemente ondulado/reentrante na região do hilo, extremidades arredondadas e curvatura discreta a moderada conforme a semente.
+    seedMorphologyGuide: `- Referências fotográficas oficiais ("Jacaranda_da_bahia_Dalbergia_nigra.pdf" com 10 fotos de sementes achatadas nitidamente reniformes sobre folha branca, "Dalbergia nigra — jacarandá da bahia.pdf" com 4 fotos sobre folha branca, Dalbergia_nigra.pdf e pranchas em fundo branco/claro): sementes pequenas, achatadas e nitidamente reniformes (formato de rim/meia-lua/gancho com cava côncava pronunciada de um lado e dorso convexo do outro), de cor marrom-escura a quase preta/arroxeada-escura (com reflexos marrom-avermelhados escuros sob luz), superfície mais fosca a levemente rugosa/ondulada e sem pleurograma, além de grades milimetradas sobre papel quadriculado azul (grades 5×5, 6×5, 5×6 e 4×4), lotes densos sobre fundo preto, frutos/vagens alongados achatados, ramos com flores pequenas brancas/creme e ramos frutíferos com folhas compostas.
+- Formato e contorno: Achatado e nitidamente reniforme (formato de rim/meia-lua/gancho com cava côncava bem marcada na região do hilo e lado oposto convexo), extremidades arredondadas e contorno curvo inconfundível.
 - Escala e proporção: Semente pequena e estreita/alongada em comparação às sementes grandes/discóides ou globosas de outras Fabaceae do catálogo, exibindo dimensões compactas na grade milimetrada/quadriculada azul e sobre fundo branco/claro.
 - Perfil/espessura: Achatada e comprimida lateralmente, com espessura reduzida e perfil fino quando observada de lado ou em grupo.
-- Coloração e superfície: Castanho-escura, marrom-avermelhada, pardo-acinzentada ou enegrecida, com variações de tonalidade entre unidades e conforme iluminação e fundo (malha azul, fundo escuro ou fundo branco/claro); tegumento liso a levemente estriado, rugoso ou fosco/acetinado, fino a moderadamente rígido, sem pleurograma evidente.`,
+- Coloração e superfície: Marrom-escura a quase preta/arroxeada-escura (com reflexos marrom-avermelhados escuros sob luz), podendo variar a pardo-acinzentada escura conforme iluminação e fundo; superfície mais fosca a levemente rugosa/ondulada ou finamente estriada, sem pleurograma.`,
     otherPartsDifferentiation: `- Frutos / Vagens (samaróides): Alongados, estreitos e achatados (legumes indeiscentes/samaróides), de extremidades afiladas a arredondadas e coloração castanho-clara, acinzentada ou castanho-escura/avermelhada quando maduros/secos (ou amarelados/esverdeados quando imaturos no ramo).
 - Ramos e Folhas: Compostas com numerosos folíolos oblongos a elípticos, dispostos ao longo da raque e ramos jovens, de consistência cartácea a coriácea e coloração verde-clara a verde-escura.
 - Flores: Pequenas, de coloração branca a creme-esbranquiçada, agrupadas em inflorescências ramificadas ao longo dos ramos com folhas jovens.`,
     differentialDiagnosis:
-      'Diferencia-se claramente de Macrolobium latifolium (muito maior ~2,0–3,5 cm, orbicular/ovalada e com tegumento coriáceo profundamente sulcado/enrugado), de Paubrasilia echinata (lenticular/suborbicular mais larga com pequeno bico de inserção e vagens com acúleos), de Enterolobium contortisiliquum e E. glaziovii (túrgidas/abauladas, lisas/lustrosas e com pleurograma ovalado nítido), de Schizolobium parahyba (semente grande/encorpada associada a endocarpo alado em gota) e de Melanoxylon brauna (mais encorpada/alongada, acetinada/lustrosa com invólucro papiráceo alado, enquanto Dalbergia nigra possui sementes menores, mais finas/achatadas e reniformes/curvas junto a frutos samaróides planos alongados, folhas compostas de folíolos oblongos/elípticos e flores pequenas brancas/creme).',
+      'Diferencia-se nitidamente de Enterolobium glaziovii por ser achatada e fortemente reniforme (formato de rim/meia-lua com cava côncava pronunciada de um lado e dorso convexo do outro), de cor marrom-escura a quase preta/arroxeada-escura (com reflexos marrom-avermelhados escuros sob luz) e superfície mais fosca a levemente rugosa/ondulada SEM pleurograma (enquanto E. glaziovii é ovalada a elíptica/oblonga de contorno contínuo sem cava de rim, mais abaulada, marrom-castanha/ferrugínea mais clara e quente com centro escuro e bordas claras e textura mais lisa com brilho acetinado/moderado). Diferencia-se também claramente de Macrolobium latifolium (muito maior ~2,0–3,5 cm, orbicular/ovalada e com tegumento coriáceo profundamente sulcado/enrugado), de Paubrasilia echinata (lenticular/suborbicular mais larga com pequeno bico de inserção e vagens com acúleos), de Enterolobium contortisiliquum (túrgida/bojuda com pleurograma ovalado), de Schizolobium parahyba (semente grande/encorpada associada a endocarpo alado em gota) e de Melanoxylon brauna (mais encorpada/alongada, oblongo-clavada acetinada com invólucro papiráceo alado).',
     authorizedSources: [
+      'Jacaranda_da_bahia_Dalbergia_nigra.pdf (3 páginas · 10 fotos oficiais de sementes achatadas nitidamente reniformes marrom-escuras a quase pretas/arroxeadas sobre folha branca — Base prioritária local)',
       'Dalbergia nigra — jacarandá da bahia.pdf (1 página · 4 fotos de sementes escuras reniformes/curvadas em vista superior sobre fundo claro/folha branca — Base prioritária local)',
       'Dalbergia_nigra.pdf (Registro fotográfico oficial de flores, ramos/folhas, frutos/vagens e sementes — Base prioritária local)',
       'Pranchas Zenitais de Sementes em Fundo Branco/Claro — Dalbergia nigra (Jacarandá-da-Bahia · Base prioritária local)',
@@ -1406,6 +1548,96 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
         visionFilePath:
           'public/assets/reference/dalbergia_nigra/vision_01_sementes_grade_5x5_azul_a.jpg',
         sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · agrupamento em folha branca · foto 1)',
+        caption:
+          'Sementes achatadas e nitidamente reniformes (formato de rim/meia-lua com cava côncava marcada), marrom-escuras a quase pretas/arroxeadas com superfície fosca/ondulada sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 1)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_01.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_01.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_01.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · vista aberta em folha branca · foto 2)',
+        caption:
+          'Sementes pequenas reniformes escuras espaçadas sobre folha branca evidenciando curvatura côncava em gancho/rim — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 2)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_02.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_02.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_02.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · grupo denso em folha branca · foto 3)',
+        caption:
+          'Agrupamento de sementes achatadas reniformes marrom-escuras a quase pretas com reflexos marrom-avermelhados escuros sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 3)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_03.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_03.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_03.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · unidades isoladas · foto 4)',
+        caption:
+          'Sementes isoladas achatadas reniformes marrom-escuras/arroxeadas sobre folha branca destacando cava côncava do hilo — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 4)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_04.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_04.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_04.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · folha branca · foto 5)',
+        caption:
+          'Conjunto de sementes achatadas reniformes marrom-escuras a quase pretas com contorno em rim sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 5)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_05.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_05.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_05.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · folha branca · foto 6)',
+        caption:
+          'Sementes achatadas reniformes distribuídas sobre folha branca evidenciando formato de meia-lua/rim — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 6)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_06.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_06.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_06.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · folha branca · foto 7)',
+        caption:
+          'Sementes reniformes escuras com reflexos marrom-avermelhados sob luz em folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 7)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_07.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_07.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_07.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · close-up em folha branca · foto 8)',
+        caption:
+          'Close-up superior de sementes reniformes marrom-escuras a arroxeadas com superfície fosca/levemente ondulada sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 8)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_08.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_08.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_08.jpg',
+        sendToVision: true,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · folha branca · foto 9)',
+        caption:
+          'Sementes pequenas reniformes em vista superior sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 9)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_09.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_09.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_09.jpg',
+        sendToVision: false,
+      },
+      {
+        part: 'Semente (PDF oficial Jacarandá-da-bahia · unidades espaçadas · foto 10)',
+        caption:
+          'Sementes achatadas reniformes isoladas marrom-escuras/arroxeadas sobre folha branca — Dalbergia nigra (Jacaranda_da_bahia_Dalbergia_nigra.pdf · foto 10)',
+        url: '/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_10.jpg',
+        filePath: 'public/assets/reference/dalbergia_nigra/pdf_jacaranda_bahia_10.jpg',
+        visionFilePath: 'public/assets/reference/dalbergia_nigra/vision_pdf_jacaranda_bahia_10.jpg',
+        sendToVision: false,
       },
       {
         part: 'Semente (vista superior · folha branca/A4 · foto 1)',
