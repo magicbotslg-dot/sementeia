@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import sharp from 'sharp';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
@@ -336,50 +337,62 @@ function buildDirectPlateObservations(
   return `${prefix} Fontes autorizadas (FABACEAE): ${profile.pdfFile}${extraPdfLabel}, Programa Arboretum / Jabot JBRJ (https://arbo.jbrj.gov.br/v2/consulta.php#RESULTADO), speciesLink (https://specieslink.net/search/) e Reflora (https://reflora.jbrj.gov.br/reflora/PrincipalUC/PrincipalUC.do).`;
 }
 
-// Curated set of maximally distinct, non-redundant official vision plates per species
-// covering seed grids, white A4 / light backgrounds, hilum/furrow close-ups, dark lots, and diagnostic fruits/leaves.
+// Curated set of sharp, high-resolution, maximally distinct official reference plates per species
+// covering seed grids (1cm blue scale), white A4 / light backgrounds, dark-background lots, close-ups,
+// dry/desiccated variants, and diagnostic seed-vs-wing/fruit views across ALL official species.
+// Low-resolution/blurry tiny crops (e.g., 384x512 or 288x512) are excluded in favor of crisp high-res originals.
 // NOTE: All 100+ official plates remain 100% displayed in Banco de Dados and 100% indexed in visualPlateMatcher.
 const CURATED_VISION_PLATE_URLS: Record<string, Set<string>> = {
   'paubrasilia-echinata': new Set([
     '/assets/reference/paubrasilia_echinata/semente_grade.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_01_sementes_grade_L4463_L4336.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_05_sementes_grade_castanho_escuro.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_06_sementes_grade_claras_mistas.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_03_lote_sementes_fundo_preto_a.jpg',
+    '/assets/reference/paubrasilia_echinata/catalogo_02_valvas_aculeos_sementes_fundo_preto.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_02.jpg',
     '/assets/reference/paubrasilia_echinata/a4_enchinata_05.jpg',
-    '/assets/reference/paubrasilia_echinata/a4_enchinata_12.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_01_sementes_grade_L4463_L4336.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_02_valvas_aculeos_sementes_fundo_preto.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_03_lote_sementes_fundo_preto_a.jpg',
-    '/assets/reference/paubrasilia_echinata/catalogo_05_sementes_grade_castanho_escuro.jpg',
     '/assets/reference/paubrasilia_echinata/semente_ressecada_02.jpg',
+  ]),
+  'melanoxylon-brauna': new Set([
+    '/assets/reference/melanoxylon_brauna/semente_grade.jpg',
+    '/assets/reference/melanoxylon_brauna/semente_macro.jpg',
+    '/assets/reference/melanoxylon_brauna/semente_e_asas.jpg',
+    '/assets/reference/melanoxylon_brauna/fruto_aberto.jpg',
+  ]),
+  'enterolobium-contortisiliquum': new Set([
+    '/assets/reference/enterolobium_contortisiliquum/semente_grade.jpg',
+    '/assets/reference/enterolobium_contortisiliquum/semente_lote.jpg',
+    '/assets/reference/enterolobium_contortisiliquum/frutos_e_sementes.jpg',
   ]),
   'enterolobium-glaziovii': new Set([
     '/assets/reference/enterolobium_glaziovii/catalogo_01_L4341_sementes_papel_quad.jpg',
-    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
-    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_02.jpg',
     '/assets/reference/enterolobium_glaziovii/catalogo_02_L4760_sementes_papel_quad.jpg',
     '/assets/reference/enterolobium_glaziovii/catalogo_03_L4760_sementes_fundo_preto.jpg',
     '/assets/reference/enterolobium_glaziovii/semente_grade.jpg',
+    '/assets/reference/enterolobium_glaziovii/semente_lote.jpg',
+    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_01.jpg',
+    '/assets/reference/enterolobium_glaziovii/a4_orelha_macaco_03.jpg',
   ]),
   'macrolobium-latifolium': new Set([
     '/assets/reference/macrolobium_latifolium/01_sementes_grade_perfil.jpg',
-    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
-    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_03.jpg',
+    '/assets/reference/macrolobium_latifolium/12_sementes_grade_2x4.jpg',
+    '/assets/reference/macrolobium_latifolium/11_lote_sementes_etiqueta_L4149_fundo_preto.jpg',
+    '/assets/reference/macrolobium_latifolium/16_sementes_cotiledones_amarelos_macro_a.jpg',
+    '/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
     '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_02.jpg',
     '/assets/reference/macrolobium_latifolium/zenital_fundo_branco_04.jpg',
+    '/assets/reference/macrolobium_latifolium/a4_oleo_comerenba_02.jpg',
     '/assets/reference/macrolobium_latifolium/02_sementes_frutos_valvas_fundo_preto.jpg',
-    '/assets/reference/macrolobium_latifolium/19_semente_partida_cotiledones_amarelos_grade.jpg',
-    '/assets/reference/macrolobium_latifolium/21_sementes_escuras_fundo_branco_detalhe.jpg',
-    '/assets/reference/macrolobium_latifolium/06_frutos_valvas_abertas_grade.jpg',
   ]),
   'dalbergia-nigra': new Set([
     '/assets/reference/dalbergia_nigra/01_sementes_grade_5x5_azul_a.jpg',
-    '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_01.jpg',
-    '/assets/reference/dalbergia_nigra/a4_jacaranda_bahia_02.jpg',
+    '/assets/reference/dalbergia_nigra/03_sementes_grade_6x5_azul.jpg',
+    '/assets/reference/dalbergia_nigra/11_sementes_grade_4x4_vertical_azul.jpg',
+    '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
     '/assets/reference/dalbergia_nigra/fundo_branco_01.jpg',
     '/assets/reference/dalbergia_nigra/fundo_branco_03.jpg',
-    '/assets/reference/dalbergia_nigra/fundo_branco_05.jpg',
-    '/assets/reference/dalbergia_nigra/02_sementes_lote_fundo_preto_a.jpg',
     '/assets/reference/dalbergia_nigra/04_frutos_e_sementes_grade_azul.jpg',
-    '/assets/reference/dalbergia_nigra/07_flores_brancas_ramo_folhas.jpg',
     '/assets/reference/dalbergia_nigra/08_ramo_foliar_frutos_maduros_fundo_preto.jpg',
   ]),
 };
@@ -390,34 +403,109 @@ type GeminiReferencePart =
 
 let cachedVisionPartsKey = '';
 let cachedVisionParts: GeminiReferencePart[] = [];
+let inFlightVisionPartsBuild: { key: string; promise: Promise<GeminiReferencePart[]> } | null = null;
+
+const VISION_REF_MAX_DIM = 1024;
+const VISION_REF_JPEG_QUALITY = 82;
+const VISION_REF_MIN_SHARP_DIM = 320;
 
 function invalidateVerificationCaches(): void {
   invalidatePlateMatcherCache();
   cachedVisionPartsKey = '';
   cachedVisionParts = [];
+  inFlightVisionPartsBuild = null;
 }
 
 function selectDiagnosticVisionPlates(profile: ReferenceSpeciesProfile): ReferencePlate[] {
-  const visionCandidates = profile.plates.filter((p) => p.sendToVision);
   const curated = CURATED_VISION_PLATE_URLS[profile.id];
   if (!curated) {
-    return visionCandidates;
+    const visionCandidates = profile.plates.filter((p) => p.sendToVision);
+    return visionCandidates.length > 0 ? visionCandidates : profile.plates.slice(0, 8);
   }
-  const filtered = visionCandidates.filter(
+  const filtered = profile.plates.filter(
     (p) =>
       curated.has(p.url) ||
       p.url.includes('/custom') ||
       Boolean((p as ReferencePlate & { isCustom?: boolean }).isCustom)
   );
-  // Safety guarantee: never return 0 plates when a species has sendToVision plates available
-  return filtered.length > 0 ? filtered : visionCandidates;
+  // Safety guarantee: never return 0 plates when a species has plates available
+  if (filtered.length > 0) {
+    return filtered;
+  }
+  const visionCandidates = profile.plates.filter((p) => p.sendToVision);
+  return visionCandidates.length > 0 ? visionCandidates : profile.plates.slice(0, 6);
 }
 
-function getCachedVisionReferenceParts(
+function resolveBestSharpPlatePath(plate: ReferencePlate): string | null {
+  // Prefer crisp high-resolution original (plate.filePath) over downscaled vision_*.jpg
+  const originalPublicPath = path.resolve(__dirname, plate.filePath);
+  const originalDistPath = path.resolve(__dirname, 'dist', plate.url.replace(/^\/+/, ''));
+  const visionPublicPath = plate.visionFilePath
+    ? path.resolve(__dirname, plate.visionFilePath)
+    : null;
+  const visionDistPath = plate.visionFilePath
+    ? path.resolve(__dirname, 'dist', plate.visionFilePath.replace(/^public\/+/, ''))
+    : null;
+
+  const candidates = [
+    originalPublicPath,
+    originalDistPath,
+    visionPublicPath,
+    visionDistPath,
+  ].filter((p): p is string => Boolean(p));
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function encodeSharpReferencePlate(
+  absPlatePath: string,
+  allowSmallFallback: boolean
+): Promise<{ mimeType: string; data: string } | null> {
+  try {
+    const image = sharp(absPlatePath).rotate();
+    const meta = await image.metadata();
+    const width = meta.width || 0;
+    const height = meta.height || 0;
+    const maxDim = Math.max(width, height);
+    if (!allowSmallFallback && maxDim > 0 && maxDim < VISION_REF_MIN_SHARP_DIM) {
+      return null;
+    }
+    const normalizedBuffer = await image
+      .resize({
+        width: VISION_REF_MAX_DIM,
+        height: VISION_REF_MAX_DIM,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: VISION_REF_JPEG_QUALITY, mozjpeg: true })
+      .toBuffer();
+    return {
+      mimeType: 'image/jpeg',
+      data: normalizedBuffer.toString('base64'),
+    };
+  } catch {
+    try {
+      const fallbackBase64 = fs.readFileSync(absPlatePath).toString('base64');
+      const fallbackMime = absPlatePath.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : 'image/jpeg';
+      return { mimeType: fallbackMime, data: fallbackBase64 };
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function getCachedVisionReferenceParts(
   mainBankProfiles: ReferenceSpeciesProfile[],
   pdfFiles: string[],
   profiledPdfNames: Set<string>
-): GeminiReferencePart[] {
+): Promise<GeminiReferencePart[]> {
   const key =
     mainBankProfiles
       .map((p) => `${p.id}:${p.plates.map((pl) => pl.url).join(',')}`)
@@ -427,73 +515,166 @@ function getCachedVisionReferenceParts(
   if (key === cachedVisionPartsKey && cachedVisionParts.length > 0) {
     return cachedVisionParts;
   }
+  if (inFlightVisionPartsBuild && inFlightVisionPartsBuild.key === key) {
+    return inFlightVisionPartsBuild.promise;
+  }
 
-  const parts: GeminiReferencePart[] = [];
+  const buildPromise = (async (): Promise<GeminiReferencePart[]> => {
+    const parts: GeminiReferencePart[] = [];
 
-  for (const profile of mainBankProfiles) {
-    const selectedPlates = selectDiagnosticVisionPlates(profile);
-    parts.push({
-      text: `[ESPÉCIE: ${profile.scientificName} (${profile.popularName}) | ${selectedPlates.length} prancha(s)]`,
-    });
+    for (const profile of mainBankProfiles) {
+      const selectedPlates = selectDiagnosticVisionPlates(profile);
+      const allowSmallFallback = selectedPlates.length <= 4;
+      const encodedPlates: Array<{ plate: ReferencePlate; inlineData: { mimeType: string; data: string } }> = [];
 
-    for (const plate of selectedPlates) {
-      const preferredRelPath = plate.visionFilePath || plate.filePath;
-      const publicPlatePath = path.resolve(__dirname, preferredRelPath);
-      const fallbackPublicPath = path.resolve(__dirname, plate.filePath);
-      const distVisionUrl = preferredRelPath.replace(/^public\/+/, '');
-      const distPlatePath = path.resolve(__dirname, 'dist', distVisionUrl);
-      const distFallbackPath = path.resolve(
-        __dirname,
-        'dist',
-        plate.url.replace(/^\/+/, '')
-      );
-      const absPlatePath = fs.existsSync(publicPlatePath)
-        ? publicPlatePath
-        : fs.existsSync(distPlatePath)
-          ? distPlatePath
-          : fs.existsSync(fallbackPublicPath)
-            ? fallbackPublicPath
-            : distFallbackPath;
-      if (fs.existsSync(absPlatePath)) {
-        const plateBase64 = fs.readFileSync(absPlatePath).toString('base64');
-        const plateMime = absPlatePath.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
+      for (const plate of selectedPlates) {
+        const absPlatePath = resolveBestSharpPlatePath(plate);
+        if (!absPlatePath) continue;
+        const encoded = await encodeSharpReferencePlate(absPlatePath, allowSmallFallback);
+        if (encoded) {
+          encodedPlates.push({ plate, inlineData: encoded });
+        }
+      }
+
+      if (encodedPlates.length > 0) {
         parts.push({
-          text: `[${profile.scientificName} | ${plate.part}]`,
+          text: `[ESPÉCIE OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} prancha(s) nítida(s) de referência]`,
+        });
+
+        for (const { plate, inlineData } of encodedPlates) {
+          const shortCaption = plate.caption ? ` — ${plate.caption.slice(0, 120)}` : '';
+          parts.push({
+            text: `[REF: ${profile.scientificName} (${profile.popularName}) | ${plate.part}${shortCaption}]`,
+          });
+          parts.push({ inlineData });
+        }
+      }
+    }
+
+    // Include any additional raw PDFs not yet extracted into profiles (if size permits)
+    for (const fileName of pdfFiles) {
+      if (profiledPdfNames.has(fileName.toLowerCase())) continue;
+      const fullPath = path.join(REFERENCE_PDF_DIR, fileName);
+      if (!fs.existsSync(fullPath)) continue;
+      const stat = fs.statSync(fullPath);
+      if (stat.size <= 10 * 1024 * 1024) {
+        const pdfBase64 = fs.readFileSync(fullPath).toString('base64');
+        parts.push({
+          text: `[PDF EXCLUSIVO]: ${fileName}`,
         });
         parts.push({
           inlineData: {
-            mimeType: plateMime,
-            data: plateBase64,
+            mimeType: 'application/pdf',
+            data: pdfBase64,
           },
         });
       }
     }
-  }
 
-  // Include any additional raw PDFs not yet extracted into profiles (if size permits)
-  for (const fileName of pdfFiles) {
-    if (profiledPdfNames.has(fileName.toLowerCase())) continue;
-    const fullPath = path.join(REFERENCE_PDF_DIR, fileName);
-    const stat = fs.statSync(fullPath);
-    if (stat.size <= 10 * 1024 * 1024) {
-      const pdfBase64 = fs.readFileSync(fullPath).toString('base64');
-      parts.push({
-        text: `[PDF EXCLUSIVO]: ${fileName}`,
-      });
-      parts.push({
-        inlineData: {
-          mimeType: 'application/pdf',
-          data: pdfBase64,
-        },
-      });
+    cachedVisionPartsKey = key;
+    cachedVisionParts = parts;
+    return parts;
+  })();
+
+  inFlightVisionPartsBuild = { key, promise: buildPromise };
+  try {
+    return await buildPromise;
+  } finally {
+    if (inFlightVisionPartsBuild?.key === key) {
+      inFlightVisionPartsBuild = null;
     }
   }
+}
 
-  cachedVisionPartsKey = key;
-  cachedVisionParts = parts;
-  return parts;
+interface PreparedUserVisualInput {
+  primaryMime: string;
+  primaryBase64: string;
+  shadowAidBase64: string | null;
+  lightingSummary: string;
+}
+
+async function prepareUserImageForVisualComparison(
+  uploadedBuffer: Buffer,
+  fallbackMime: string,
+  fallbackBase64: string
+): Promise<PreparedUserVisualInput> {
+  try {
+    const oriented = sharp(uploadedBuffer).rotate();
+    const [stats, primaryBuffer] = await Promise.all([
+      oriented.clone().stats(),
+      oriented
+        .clone()
+        .resize({
+          width: 1400,
+          height: 1400,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .jpeg({ quality: 90, mozjpeg: true })
+        .toBuffer(),
+    ]);
+
+    const rgbChannels = stats.channels.slice(0, 3);
+    const meanBrightness =
+      rgbChannels.reduce((acc, ch) => acc + ch.mean, 0) / Math.max(1, rgbChannels.length);
+    const meanStdDev =
+      rgbChannels.reduce((acc, ch) => acc + ch.stdev, 0) / Math.max(1, rgbChannels.length);
+    const darkestPixel = Math.min(...rgbChannels.map((ch) => ch.min));
+    const brightestPixel = Math.max(...rgbChannels.map((ch) => ch.max));
+    const dynamicSpread = brightestPixel - darkestPixel;
+
+    // Detect mild shadows, underexposure, uneven lighting, or low local contrast
+    const hasShadowOrUnevenLight =
+      meanBrightness < 120 ||
+      meanStdDev < 40 ||
+      (darkestPixel < 18 && dynamicSpread > 195);
+
+    if (!hasShadowOrUnevenLight) {
+      return {
+        primaryMime: 'image/jpeg',
+        primaryBase64: primaryBuffer.toString('base64'),
+        shadowAidBase64: null,
+        lightingSummary: 'Iluminação equilibrada',
+      };
+    }
+
+    const brightnessLift = meanBrightness < 75 ? 1.24 : meanBrightness < 105 ? 1.14 : 1.06;
+    const shadowAidBuffer = await oriented
+      .clone()
+      .resize({
+        width: 1200,
+        height: 1200,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .gamma(1.3)
+      .modulate({ brightness: brightnessLift })
+      .normalise({ lower: 2, upper: 98 })
+      .sharpen({ sigma: 0.7 })
+      .jpeg({ quality: 86, mozjpeg: true })
+      .toBuffer();
+
+    const lightingSummary =
+      meanBrightness < 85
+        ? 'Foto com sombra acentuada ou pouca luz (versão auxiliar de sombras anexada para revelar contorno e marcas)'
+        : meanStdDev < 40
+          ? 'Foto com baixo contraste/luz suave (versão auxiliar de contraste anexada para destacar relevo e marcas)'
+          : 'Foto com sombra parcial ou iluminação irregular (versão auxiliar de sombras anexada)';
+
+    return {
+      primaryMime: 'image/jpeg',
+      primaryBase64: primaryBuffer.toString('base64'),
+      shadowAidBase64: shadowAidBuffer.toString('base64'),
+      lightingSummary,
+    };
+  } catch {
+    return {
+      primaryMime: fallbackMime,
+      primaryBase64: fallbackBase64,
+      shadowAidBase64: null,
+      lightingSummary: 'Iluminação padrão',
+    };
+  }
 }
 
 function getGenAIClient() {
@@ -1413,12 +1594,11 @@ app.post('/api/identify', async (req, res) => {
       return;
     }
 
-    // Use in-memory cached diagnostic visual references (zero per-request disk I/O & full non-redundant vision pack)
-    const referenceParts = getCachedVisionReferenceParts(
-      mainBankProfiles,
-      pdfFiles,
-      profiledPdfNames
-    );
+    // Use in-memory cached high-resolution sharp visual references + stateless shadow-aware user photo preparation
+    const [referenceParts, preparedUserVisual] = await Promise.all([
+      getCachedVisionReferenceParts(mainBankProfiles, pdfFiles, profiledPdfNames),
+      prepareUserImageForVisualComparison(uploadedBuffer, validMime, cleanBase64),
+    ]);
 
     const catalogListText =
       arboretumCatalog.length > 0
@@ -1454,15 +1634,15 @@ app.post('/api/identify', async (req, res) => {
             .join('\n')}\n`
         : '';
 
-    const systemInstruction = `Você é o motor botânico de **ALTA PRECISÃO E COMPARAÇÃO MINUCIOSA** do aplicativo sementIA, especializado na identificação morfológica cuidadosa de **sementes, ramos, folhas, flores e frutos/vagens** da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
+    const systemInstruction = `Você é o motor botânico de **ALTA PRECISÃO E COMPARAÇÃO VISUAL MINUCIOSA** do aplicativo sementIA, especializado na identificação morfológica cuidadosa de **sementes, ramos, folhas, flores e frutos/vagens** da família **FABACEAE** (Hiléia Baiana / Mata Atlântica — referências Programa Arboretum, Reflora / Flora e Funga do Brasil, speciesLink e Jabot JBRJ).
 
-PRINCÍPIO INEGOCIÁVEL: Faça uma comparação BEM FEITA, calma, minuciosa e sem pressa entre a imagem enviada e as espécies cadastradas no banco de dados e suas pranchas fotográficas de referência. Evite tanto palpites descuidados (erro de espécie por confusão) quanto rejeições prematuras em fotos reais levemente imperfeitas.
+PRINCÍPIO INEGOCIÁVEL: Faça uma **COMPARAÇÃO VISUAL DIRETA, IMAGEM CONTRA IMAGEM**, calma, minuciosa e sem pressa entre a foto enviada pelo usuário e TODAS as pranchas fotográficas nítidas cadastradas no banco de dados (incluindo *Paubrasilia echinata*, *Melanoxylon brauna*, *Enterolobium contortisiliquum*, *Enterolobium glaziovii*, *Schizolobium parahyba*, *Macrolobium latifolium*, *Dalbergia nigra* e demais espécies oficiais cadastradas). Priorize a precisão visual real observando atentamente **formato/silhueta, cor, brilho/textura, proporção e marcas da semente** para encontrar a correspondência exata sem pressa e sem confusão entre espécies parecidas.
 
-PROTOCOLO PARA FOTOS LEVE/MODERADAMENTE IMPERFEITAS (DESFOQUE LEVE, SOMBRA, LUZ IRREGULAR OU ÂNGULO IMPERFEITO):
-- Fotos reais de campo ou celular frequentemente têm **leve desfoque, sombra parcial, iluminação amarelada/irregular, fundo não-branco ou ângulo levemente inclinado**.
-- **NÃO desista nem erre por descuido diante de uma foto um pouco ruim!** Compense mentalmente a iluminação/balanço de branco e aproveite com atenção TODOS os traços realmente visíveis: **formato/silhueta, proporção comprimento × largura, achatamento vs. volume/turgidez, cor relativa (considerando sombra e estado seco/fresco), brilho/textura da casca, marcas diagnósticas (pleurograma, reentrância hilar, pequeno bico de inserção, sulcos/rugas profundas, asas/endocarpo) e estado aparente (fresca vs. seca/ressecada)**.
-- Cruze esse conjunto de pistas visíveis diretamente com as **pranchas de referência anexadas** e com o perfil morfológico de cada uma das espécies cadastradas. Se os traços visíveis convergirem de forma consistente para UMA ÚNICA espécie cadastrada e descartarem as demais parecidas, **identifique-a corretamente com alta precisão** (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Parcial: ..."\`).
-- **APENAS se a imagem estiver realmente impossível de enxergar** (borrão extremo sem contorno legível, totalmente escura/estourada, obstruída ou distante demais para distinguir os traços mínimos), OU se for claramente outra espécie fora do banco de dados, OU se duas espécies permanecerem genuinamente indistinguíveis mesmo após análise cuidadosa, recuse a catalogação (\`isMatchedSeed: false\`) e peça uma nova foto mais nítida.
+PROTOCOLO PARA FOTOS COM LEVE SOMBRA, LUZ IRREGULAR OU IMPERFEIÇÕES REAIS:
+- Fotos reais de campo ou celular frequentemente têm **leve sombra, iluminação irregular/amarelada, leve desfoque, fundo comum ou ângulo levemente inclinado**.
+- Quando uma imagem **[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO]** for anexada logo após a foto original, use **ambas em conjunto**: leia a **cor real e o brilho natural** na foto original e use a auxiliar com sombras suavizadas para enxergar melhor **contornos, pleurograma, reentrância hilar, pequeno bico de inserção, estrias e sulcos/rugas** ocultos na sombra.
+- **NÃO desista nem erre por descuido diante de leve sombra ou iluminação irregular!** Compense mentalmente o balanço de branco e aproveite todos os detalhes visíveis (**formato, cor, brilho, proporção e marcas da semente**) para comparar diretamente com cada prancha nítida do banco. Se os traços visíveis convergirem de forma consistente para UMA ÚNICA espécie cadastrada e descartarem as demais parecidas, **identifique-a corretamente com alta precisão** (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
+- **APENAS se a imagem estiver realmente impossível de enxergar** (borrão extremo sem contorno legível, totalmente escura/estourada, obstruída ou distante demais para distinguir os traços mínimos), OU se for claramente outra espécie fora do banco de dados, OU se duas espécies permanecerem genuinamente indistinguíveis mesmo após comparação visual detalhada, recuse a catalogação (\`isMatchedSeed: false\`) e peça uma nova foto mais nítida.
 
 REGRA CRÍTICA SOBRE MATERIAL VEGETATIVO / RAMOS (NUNCA REJEITAR POR FALTA DE SEMENTE):
 - O usuário frequentemente envia fotos de **ramos, folhas, folíolos, flores, frutos/vagens ou exsicatas** (especialmente quando uma semente desconhecida não pôde ser identificada sozinha).
@@ -1472,21 +1652,21 @@ REGRA CRÍTICA SOBRE MATERIAL VEGETATIVO / RAMOS (NUNCA REJEITAR POR FALTA DE SE
 =====================================================================
 ETAPA 1 — ANÁLISE VISUAL MINUCIOSA DA IMAGEM ENVIADA (OBRIGATÓRIA ANTES DE CONCLUIR)
 =====================================================================
-Inspecione com calma a FOTO ATUAL DO USUÁRIO e extraia objetivamente TODOS os caracteres visíveis (aproveitando ao máximo o que está legível mesmo sob sombra, luz irregular, leve desfoque ou ângulo oblíquo):
+Inspecione com calma a FOTO ATUAL DO USUÁRIO (e a auxiliar de sombra/luz, quando anexada) e extraia objetivamente TODOS os caracteres visíveis:
 1. **Qualidade da imagem (\`imageQuality\`):**
    - \`"Adequada:"\` — foco, iluminação e enquadramento claros para leitura dos traços.
-   - \`"Parcial:"\` — há leve desfoque, sombra, luz irregular, fundo não-ideal ou ângulo inclinado, MAS formato, proporção, volume, cor/brilho, textura ou marcas diagnósticas ainda são legíveis para cruzamento seguro com as pranchas do banco.
-   - \`"Insuficiente:"\` — use **EXCLUSIVAMENTE** quando a imagem estiver realmente impossível de enxergar (borrão extremo que apaga contorno e textura, escuridão/estouro total ou objeto minúsculo/cortado impossível de avaliar). NUNCA use \`"Insuficiente:"\` para foto apenas um pouco ruim onde o formato/textura da semente ainda é reconhecível, nem por ser ramo/folha sem semente.
+   - \`"Parcial:"\` — há leve sombra, iluminação irregular, leve desfoque, fundo comum ou ângulo inclinado, MAS formato, proporção, volume, cor/brilho, textura ou marcas diagnósticas ainda são legíveis para cruzamento visual seguro com as pranchas do banco.
+   - \`"Insuficiente:"\` — use **EXCLUSIVAMENTE** quando a imagem estiver realmente impossível de enxergar (borrão extremo que apaga contorno e textura, escuridão/estouro total ou objeto minúsculo/cortado impossível de avaliar). NUNCA use \`"Insuficiente:"\` para foto apenas com leve sombra ou luz irregular onde a semente ainda é reconhecível, nem por ser ramo/folha sem semente.
 2. **Formato e contorno (\`extractedMorphology.shapeContour\`):** para sementes: circular, orbicular, oval-largo, elíptico, reniforme/curvo, oblongo-estreito, alado ou achatado/túrgido, simetria e extremidades (bico discreto, reentrância côncava); para ramos/folhas/flores/frutos: tipo de folha, filotaxia, formato dos folíolos ou contorno da vagem/flor.
-3. **Coloração e padrões (\`extractedMorphology.colorPattern\`):** tons observados compensando sombra e balanço de branco (âmbar/caramelo, mel, bege-amarelado, castanho-claro, castanho-avermelhado, marrom-escuro/enegrecido ressecado, oliva-acinzentado, manchas, faixa marginal, cotilédones amarelos se partida).
+3. **Coloração e padrões (\`extractedMorphology.colorPattern\`):** tons observados compensando sombra e iluminação irregular (âmbar/caramelo, mel, bege-amarelado, castanho-claro, castanho-avermelhado, marrom-escuro/enegrecido ressecado, oliva-acinzentado, manchas, faixa marginal, cotilédones amarelos se partida).
 4. **Textura e brilho do tegumento (\`extractedMorphology.tegumentTexture\`):** lisa e muito lustrosa/polida, lisa-acetinada, fosca, finamente rugosa/estriada longitudinal ou radialmente, ou fortemente sulcada/enrugada e coriácea.
 5. **Marcas e estruturas de Fabaceae (\`extractedMorphology.fabaceaeStructures\`):** presença ou ausência de **pleurograma** (linha ovalada/em U na face), **hilo** (basal discreto, pequeno bico de inserção ou hilo lateral em reentrância reniforme), arilo, micrópila, sulcos profundos com borda lisa espessada, ala papirácea ou endocarpo alado; para ramos: pulvino, raque, glândulas, estípulas, acúleos, flores ou vagens.
 6. **Proporção, volume e estado aparente (\`extractedMorphology.proportionScale\` e \`extractedMorphology.apparentState\`):** relação comprimento × largura (compacta/quase redonda vs. alongada/estreita), espessura/volume (muito fina/laminar vs. lenticular achatada vs. túrgida/bojuda) e estado aparente (**fresca**, **seca / ressecada / escurecida**, **exsicata** ou **indeterminada**).
 
 =====================================================================
-ETAPA 2 — COMPARAÇÃO CRUZADA PONTO A PONTO COM AS ESPÉCIES DO BANCO E PRANCHAS DE REFERÊNCIA
+ETAPA 2 — COMPARAÇÃO VISUAL LADO A LADO COM AS PRANCHAS NÍTIDAS E PERFIS DO BANCO
 =====================================================================
-Compare a foto do usuário diretamente com as PRANCHAS ANEXADAS e com CADA espécie cadastrada no banco oficial (descartando sistematicamente as incompatíveis antes de decidir):
+Compare visualmente, detalhe por detalhe (formato, cor, brilho, proporção e marcas da semente), a foto do usuário diretamente com as PRANCHAS NÍTIDAS ANEXADAS de CADA espécie cadastrada no banco oficial (descartando sistematicamente as incompatíveis antes de decidir):
 
 1. **Paubrasilia echinata** (Pau-brasil):
    - Formato/contorno: achatada a discretamente convexa (lenticular/discoidal comprimida), contorno **oval-arredondado a suborbicular/largo** (comprimento próximo da largura) ou levemente cordiforme/assimétrico, bordas suaves e **pequeno bico discreto na inserção**; SEM curvatura reniforme estreita nem ala.
@@ -1562,15 +1742,40 @@ ETAPA 3 — CRITÉRIO DE DECISÃO DE ALTA PRECISÃO
    - Duas ou mais espécies do banco permanecem genuinamente indistinguíveis na foto atual mesmo após análise minuciosa.
    - Nesses casos, liste em \`candidateComparisons\` as 2 ou 3 espécies candidatas mais prováveis com as diferenças decisivas, preencha \`fabaceaeCandidate\` e \`fabaceaeHypotheses\` (para conferência ao vivo em Reflora, Jabot e speciesLink) e dê orientação clara (pedir nova foto mais nítida se ilegível, ou foto do ramo + consulta aos herbários se fora do banco).`;
 
-    const promptText = `Requisição stateless independente (ID: ${requestId}) — analise EXCLUSIVAMENTE a imagem atual enviada abaixo, sem histórico anterior nem cache de análises passadas.
+    const promptText = `Requisição stateless independente (ID: ${requestId}) — analise EXCLUSIVAMENTE a imagem atual enviada acima, sem histórico anterior nem cache de análises passadas.
 Banco Oficial (${mainBankProfiles.length} espécies): ${speciesNamesList}
+Condição luminosa detectada na foto enviada: ${preparedUserVisual.lightingSummary}
 IDs locais: ${catalogListText}
 
-A ÚLTIMA imagem é a FOTO ATUAL DO USUÁRIO (semente OU ramo/folha/flor/fruto/exsicata). Faça uma comparação MINUCIOSA, calma e sem pressa seguindo rigorosamente esta sequência antes de definir o resultado final:
-a) Extraia primeiro \`imageQuality\` e todos os 6 blocos de \`extractedMorphology\` da imagem atual: formato e contorno, proporção/volume, coloração predominante e manchas (compensando sombra e luz irregular), textura e brilho do tegumento, marcas/estruturas de Fabaceae (hilo, pleurograma, bico, sulcos, asas ou estruturas do ramo) e estado aparente (fresca, seca/ressecada ou indeterminada).
-b) Preencha \`speciesCrossCheck\` comparando a foto atual com as pranchas de referência anexadas e com cada uma das espécies cadastradas (${speciesNamesList}), verificando explicitamente os pares semelhantes (Enterolobium contortisiliquum vs E. glaziovii; Dalbergia nigra vs Melanoxylon brauna; Macrolobium latifolium vs Paubrasilia echinata vs Schizolobium parahyba).
-c) Mesmo se a foto tiver leve desfoque, sombra, iluminação irregular ou ângulo imperfeito, aproveite ao máximo os traços visíveis para identificar com alta precisão a espécie correta do banco quando os caracteres convergirem de forma segura para uma única espécie (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Parcial: ..."\`).
-d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`) APENAS se a imagem estiver realmente impossível de enxergar (\`imageQuality: "Insuficiente: ..."\`), se a semente/ramo pertencer a outra espécie não cadastrada no banco oficial, ou se duas espécies permanecerem genuinamente ambíguas — preenchendo então \`candidateComparisons\` (2 a 3 candidatas + diferenças decisivas), \`fabaceaeCandidate\` e até 3 hipóteses binomiais brasileiras em \`fabaceaeHypotheses\` para consulta nos portais Reflora, Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
+A ÚLTIMA imagem do usuário acima é a FOTO ATUAL ENVIADA (semente OU ramo/folha/flor/fruto/exsicata)${preparedUserVisual.shadowAidBase64 ? ' seguida de uma cópia auxiliar com sombras suavizadas da MESMA foto para ajudar a enxergar contorno, pleurograma, hilo e relevo (use a foto original para cor e brilho reais)' : ''}.
+Faça uma COMPARAÇÃO VISUAL BEM FEITA, minuciosa e sem pressa entre a foto enviada e TODAS as pranchas fotográficas nítidas anexadas do banco de dados:
+a) Extraia primeiro \`imageQuality\` e todos os 6 blocos de \`extractedMorphology\` observando atentamente: (1) formato e contorno/silhueta, (2) cor real (compensando leve sombra ou luz irregular), (3) brilho e textura do tegumento, (4) proporção comprimento × largura e espessura/volume, (5) marcas da semente (pleurograma ovalado/em U, reentrância hilar lateral, pequeno bico de inserção, bordas lisas espessadas, sulcos/rugas profundas, cotilédones amarelos ou asas/endocarpo) e (6) estado aparente (fresca, seca/ressecada ou indeterminada).
+b) Preencha \`speciesCrossCheck\` comparando visualmente, imagem contra imagem, a semente enviada com as pranchas de referência nítidas de TODAS as espécies cadastradas (${speciesNamesList}), verificando em especial os pares semelhantes (*Enterolobium contortisiliquum* vs *Enterolobium glaziovii*; *Dalbergia nigra* vs *Melanoxylon brauna*; *Macrolobium latifolium* vs *Paubrasilia echinata* vs *Schizolobium parahyba*) e citando exatamente qual prancha/traço visual confirmou a correspondência e quais traços descartaram as demais.
+c) Mesmo que a foto enviada tenha leve sombra, iluminação irregular, leve desfoque ou ângulo levemente inclinado, aproveite ao máximo os detalhes visíveis (e a vista auxiliar de sombras quando presente) para comparar com rigor contra as pranchas nítidas e identificar a espécie exata do banco quando houver convergência consistente para uma única espécie (\`isMatchedSeed: true\`, \`confidence: "Alta"\` ou \`"Média-alta"\`, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
+d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`) APENAS se a imagem estiver realmente impossível de enxergar (\`imageQuality: "Insuficiente: ..."\`), se a semente/ramo pertencer claramente a outra espécie não cadastrada no banco oficial, ou se duas espécies permanecerem genuinamente indistinguíveis — preenchendo então \`candidateComparisons\` (2 a 3 candidatas + diferenças decisivas), \`fabaceaeCandidate\` e até 3 hipóteses binomiais brasileiras em \`fabaceaeHypotheses\` para consulta nos portais Reflora, Jabot e speciesLink. Retorne apenas o JSON estruturado.`;
+
+    const userImageParts: GeminiReferencePart[] = [
+      { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId} (USE PARA COR E BRILHO REAIS)]:` },
+      {
+        inlineData: {
+          mimeType: preparedUserVisual.primaryMime,
+          data: preparedUserVisual.primaryBase64,
+        },
+      },
+    ];
+    if (preparedUserVisual.shadowAidBase64) {
+      userImageParts.push(
+        {
+          text: `[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO ${requestId} — apenas para enxergar melhor contorno, pleurograma, hilo e relevo ocultos em sombra; NÃO substitui a foto original acima para cor real]:`,
+        },
+        {
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data: preparedUserVisual.shadowAidBase64,
+          },
+        }
+      );
+    }
 
     const runModelCall = async (model: string, thinkingLevelOverride?: ThinkingLevel) => {
       const isGemini4Model = model.startsWith('gemini-4');
@@ -1582,13 +1787,7 @@ d) Recuse (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificaçã
         contents: {
           parts: [
             ...referenceParts,
-            { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId}]:` },
-            {
-              inlineData: {
-                mimeType: validMime,
-                data: cleanBase64,
-              },
-            },
+            ...userImageParts,
             { text: promptText },
           ],
         },
@@ -2771,7 +2970,14 @@ export class ErrorOverlay {}
             ...(p.additionalPdfFiles || []).map((f) => f.toLowerCase()),
           ])
         );
-        getCachedVisionReferenceParts(mainBankProfiles, pdfFiles, profiledPdfNames);
+        void getCachedVisionReferenceParts(mainBankProfiles, pdfFiles, profiledPdfNames).catch(
+          (err: unknown) => {
+            console.warn(
+              '[SementIA vision reference warmup skipped]:',
+              err instanceof Error ? err.message : String(err)
+            );
+          }
+        );
         void warmPlateIndex(__dirname, activeProfiles).catch((err: unknown) => {
           console.warn(
             '[SementIA plate index warmup skipped]:',
