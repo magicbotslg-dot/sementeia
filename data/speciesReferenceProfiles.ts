@@ -712,7 +712,7 @@ export const REFERENCE_SPECIES_PROFILES: ReferenceSpeciesProfile[] = [
     ],
     scientificName: 'Enterolobium glaziovii',
     searchAliases: ['Orelha de macaco'],
-    popularName: 'Orelha-de-macaco / Orelha-de-mararo',
+    popularName: 'Orelha-de-macaco',
     family: 'Fabaceae',
     genus: 'Enterolobium',
     plantType: 'Árvore (Fabaceae)',
