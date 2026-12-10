@@ -320,91 +320,78 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
         </section>
       </div>
 
-      {/* LAUDO DE VERIFICAÇÃO — PRECISÃO EXTREMA */}
+      {/* LAUDO DE VERIFICAÇÃO — IDENTIFICAÇÃO BOTÂNICA */}
       {(species.morphologicalJustification ||
         species.differentialComparison ||
         species.pdfEvidence ||
         species.catalogStatus ||
-        species.seedTable) && (
-        <section
-          aria-labelledby="heading-verificacao-pdf"
-          className="mt-4 rounded-[24px] bg-[#1C201B]/95 border-2 border-[#3B6435] p-5 sm:p-6 shadow-md"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#2F3B2D]">
-            <div className="flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-[#6BD148]" aria-hidden="true" />
-              <h2
-                id="heading-verificacao-pdf"
-                className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#EFE6D9] uppercase"
-              >
-                Laudo morfológico (Precisão Extrema)
-              </h2>
-            </div>
-            {species.confidence && (
-              <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#111311] bg-[#6BD148] px-2.5 py-0.5 rounded-md">
-                Confiança: {species.confidence}
-              </span>
-            )}
-          </div>
+        species.seedTable) && (() => {
+        const rawConfidence = (species.confidence || '').trim().toLowerCase();
+        const displayConfidence =
+          rawConfidence.startsWith('alt')
+            ? 'Alto'
+            : rawConfidence.startsWith('méd') || rawConfidence.startsWith('med')
+              ? 'Médio'
+              : rawConfidence
+                ? 'Baixo'
+                : 'Alto';
+        const scientificDisplay = species.verificationResult || species.scientificName;
+        const visualAnalysis = species.morphologicalJustification || species.pdfEvidence;
 
-          <dl className="mt-3.5 space-y-2 text-sm leading-relaxed">
-            <div>
-              <dt className="inline font-bold text-[#EFE6D9]">Espécie identificada: </dt>
-              <dd className="inline text-[#6BD148] font-semibold">
-                <span className="italic">
-                  {species.verificationResult || species.scientificName}
-                </span>
-                {species.popularName ? ` (${species.popularName})` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="inline font-bold text-[#EFE6D9]">Status de catalogação: </dt>
-              <dd className="inline text-[#F7F6F2] font-semibold">
-                {species.catalogStatus || 'Catalogado'}
-              </dd>
-            </div>
-            <div>
-              <dt className="inline font-bold text-[#EFE6D9]">Parte(s) analisada(s): </dt>
-              <dd className="inline text-[#E2D8CA]">
-                {species.analyzedPart || species.materialType || 'Semente'}
-              </dd>
-            </div>
-            {species.imageQuality && (
-              <div>
-                <dt className="inline font-bold text-[#EFE6D9]">Qualidade da foto: </dt>
-                <dd className="inline text-[#E2D8CA]">{species.imageQuality}</dd>
+        return (
+          <section
+            aria-labelledby="heading-verificacao-pdf"
+            className="mt-4 rounded-[24px] bg-[#1C201B]/95 border-2 border-[#3B6435] p-5 sm:p-6 shadow-md"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#2F3B2D]">
+              <div className="flex items-center gap-2">
+                <FileCheck2 className="w-4 h-4 text-[#6BD148]" aria-hidden="true" />
+                <h2
+                  id="heading-verificacao-pdf"
+                  className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#EFE6D9] uppercase"
+                >
+                  Laudo morfológico
+                </h2>
               </div>
-            )}
-          </dl>
+              <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#111311] bg-[#6BD148] px-2.5 py-0.5 rounded-md">
+                Nível de confiança: {displayConfidence}
+              </span>
+            </div>
 
-          {/* Justificativa morfológica detalhada + Diferenciação rápida em campo */}
-          {(species.morphologicalJustification ||
-            species.pdfEvidence ||
-            species.differentialComparison) && (
-            <div className="mt-4 space-y-3">
-              {(species.morphologicalJustification || species.pdfEvidence) && (
+            <dl className="mt-3.5 space-y-2.5 text-xs sm:text-sm leading-relaxed">
+              <div>
+                <dt className="inline font-bold text-[#EFE6D9]">Espécie identificada: </dt>
+                <dd className="inline text-[#6BD148] font-semibold">
+                  {species.popularName ? `${species.popularName} (` : ''}
+                  <span className="italic">{scientificDisplay}</span>
+                  {species.popularName ? ')' : ''}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-bold text-[#EFE6D9]">Nível de confiança: </dt>
+                <dd className="inline text-[#F7F6F2] font-semibold">{displayConfidence}</dd>
+              </div>
+              {visualAnalysis && (
                 <div className="rounded-2xl bg-[#151A16] border border-[#3B6435] p-3.5 sm:p-4">
-                  <h3 className="font-display text-xs font-extrabold tracking-[0.07em] text-[#8CE05F] uppercase mb-1.5">
-                    Justificativa morfológica detalhada
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#F4F3EE]/92 leading-relaxed">
-                    {species.morphologicalJustification || species.pdfEvidence}
-                  </p>
+                  <dt className="font-display text-xs font-extrabold tracking-[0.07em] text-[#8CE05F] uppercase mb-1">
+                    Análise visual
+                  </dt>
+                  <dd className="text-xs sm:text-sm text-[#F4F3EE]/92 leading-relaxed">
+                    {visualAnalysis}
+                  </dd>
                 </div>
               )}
-
               {species.differentialComparison && (
                 <div className="rounded-2xl bg-[#191E18] border border-[#5E4533] p-3.5 sm:p-4">
-                  <h3 className="font-display text-xs font-extrabold tracking-[0.07em] text-[#F6D086] uppercase mb-1.5">
-                    Diferenciação rápida (espécies parecidas)
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#EFE6D9]/90 leading-relaxed">
+                  <dt className="font-display text-xs font-extrabold tracking-[0.07em] text-[#F6D086] uppercase mb-1">
+                    Diagnóstico diferencial
+                  </dt>
+                  <dd className="text-xs sm:text-sm text-[#EFE6D9]/90 leading-relaxed">
                     {species.differentialComparison}
-                  </p>
+                  </dd>
                 </div>
               )}
-            </div>
-          )}
+            </dl>
 
           {/* Tabela Única de Características da Semente (mesma estrutura para todas as espécies) */}
           <div className="mt-4">
@@ -461,26 +448,18 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
             </div>
           </div>
 
-          <dl className="mt-4 space-y-2.5 text-sm leading-relaxed">
-            {species.pdfEvidence &&
-              species.morphologicalJustification &&
-              species.pdfEvidence !== species.morphologicalJustification && (
+          {species.limitations &&
+            species.limitations !== 'Nenhuma limitação relevante.' && (
+              <dl className="mt-4 space-y-2.5 text-xs sm:text-sm leading-relaxed">
                 <div>
-                  <dt className="inline font-bold text-[#EFE6D9]">
-                    Síntese da comparação oficial:{' '}
-                  </dt>
-                  <dd className="inline text-[#F4F3EE]/90">{species.pdfEvidence}</dd>
+                  <dt className="inline font-bold text-[#EFE6D9]">Observações: </dt>
+                  <dd className="inline text-[#E2D8CA]/90">{species.limitations}</dd>
                 </div>
-              )}
-            {species.limitations && (
-              <div>
-                <dt className="inline font-bold text-[#EFE6D9]">Observações: </dt>
-                <dd className="inline text-[#E2D8CA]/90">{species.limitations}</dd>
-              </div>
+              </dl>
             )}
-          </dl>
-        </section>
-      )}
+          </section>
+        );
+      })()}
 
       {/* CARACTERÍSTICAS DA PLANTA (PDF Page 7) */}
       <section

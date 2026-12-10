@@ -2082,7 +2082,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
             <dl className="space-y-2.5 text-xs leading-relaxed">
               <div className="rounded-xl bg-[#1A110F] border border-[#5E2A20] p-3">
                 <dt className="font-bold text-[#F8B4AD] mb-1">
-                  Justificativa morfológica (por que não foi confirmada):
+                  Análise visual:
                 </dt>
                 <dd className="text-[#E2D8CA]">
                   {verificationReport.morphologicalJustification || verificationReport.pdfEvidence}
@@ -2091,7 +2091,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
               {verificationReport.differentialComparison && (
                 <div className="rounded-xl bg-[#1A110F] border border-[#5E2A20] p-3">
                   <dt className="font-bold text-[#F6D086] mb-1">
-                    Comparação com espécies parecidas do banco:
+                    Diagnóstico diferencial:
                   </dt>
                   <dd className="text-[#E2D8CA]">
                     {verificationReport.differentialComparison}
