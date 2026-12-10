@@ -374,7 +374,7 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
               {visualAnalysis && (
                 <div className="rounded-2xl bg-[#151A16] border border-[#3B6435] p-3.5 sm:p-4">
                   <dt className="font-display text-xs font-extrabold tracking-[0.07em] text-[#8CE05F] uppercase mb-1">
-                    Análise visual
+                    Justificativa (Cor, Tamanho e Formato)
                   </dt>
                   <dd className="text-xs sm:text-sm text-[#F4F3EE]/92 leading-relaxed">
                     {visualAnalysis}

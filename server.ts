@@ -1780,56 +1780,25 @@ app.post('/api/identify', async (req, res) => {
         );
         const evidence = buildDirectPlateEvidence(profile, plate);
         const observations = buildDirectPlateObservations(profile, plate);
-        const conciseDirectBySpecies: Record<string, { visual: string; differential: string }> = {
-          'paubrasilia-echinata': {
-            visual:
-              'Semente achatada discoide a suborbicular (~1,1–1,5 cm) com pequeno bico basal, superfície lisa a finamente rugosa e tons do bege/castanho-claro ao marrom-escuro ressecado.',
-            differential:
-              'Difere de Macrolobium latifolium por ser bem menor (~1,1–1,5 cm) e sem sulcos profundos coriáceos, e de Dalbergia nigra por não ter contorno reniforme estreito.',
-          },
-          'melanoxylon-brauna': {
-            visual:
-              'Semente alongada e estreita (elíptico-oblonga/clavada), moderadamente achatada, marrom-avermelhada a castanho-escura acetinada com finas estrias longitudinais.',
-            differential:
-              'Difere de Dalbergia nigra por ser mais longa e encorpada, sem cava reniforme profunda, e frequentemente acompanhada de invólucro papiráceo alado.',
-          },
-          'enterolobium-contortisiliquum': {
-            visual:
-              'Semente oval-elíptica grande e bojuda (~1,4–1,7 cm), túrgida, castanho-escura a avermelhada acetinada com pleurograma ovalado nítido.',
-            differential:
-              'Difere de Enterolobium glaziovii pelo porte visivelmente maior e mais largo (~1,5 quadrado na malha) e brilho menos vitrificado.',
-          },
-          'enterolobium-glaziovii': {
-            visual:
-              'Semente pequena ovalada/elíptica de contorno contínuo (~0,9–1,2 cm), abaulada, marrom-castanha/ferrugínea a âmbar lustrosa com centro mais escuro delimitado pelo pleurograma.',
-            differential:
-              'Difere de Dalbergia nigra por ser abaulada e sem cava profunda de rim (com brilho acetinado/lustroso) e de Enterolobium contortisiliquum pelo porte claramente menor e mais estreito.',
-          },
-          'schizolobium-parahyba': {
-            visual:
-              'Semente grande oval-elíptica a obovada, achatada porém espessa e dura, de cor bege-amarelada a castanho-escura fosca/acetinada e sem pleurograma.',
-            differential:
-              'Difere de Macrolobium latifolium pela superfície lisa/dura sem sulcos profundos e de Paubrasilia echinata pelo porte bem maior e mais encorpado.',
-          },
-          'macrolobium-latifolium': {
-            visual:
-              'Semente grande e laminar (~2,0–3,5 cm), orbicular a ovalada, marrom-escura opaca com superfície coriácea profundamente sulcada/enrugada e bordas lisas espessadas.',
-            differential:
-              'Difere de Paubrasilia echinata e Schizolobium parahyba pelo porte grande aliado à casca profundamente sulcada com borda espessada (e cotilédones amarelos quando partida).',
-          },
-          'dalbergia-nigra': {
-            visual:
-              'Semente pequena, muito fina/achatada e nitidamente reniforme (formato de rim com cava côncava), marrom-escura a quase preta/arroxeada e superfície fosca a levemente ondulada.',
-            differential:
-              'Difere de Enterolobium glaziovii pelo formato achatado em rim com cava côncava, cor muito escura e ausência de pleurograma, e de Melanoxylon brauna por ser menor e fortemente curva.',
-          },
+        const conciseDirectBySpecies: Record<string, string> = {
+          'paubrasilia-echinata':
+            'Cor bege/castanha a marrom-escura, tamanho pequeno a médio (~1,1–1,5 cm) e formato achatado discoide a oval-arredondado.',
+          'melanoxylon-brauna':
+            'Cor marrom-avermelhada a castanho-escura, tamanho médio alongado e formato estreito elíptico-oblongo, moderadamente achatado.',
+          'enterolobium-contortisiliquum':
+            'Cor castanho-escura a avermelhada, tamanho grande (~1,4–1,7 cm) e formato oval-elíptico largo e bojudo.',
+          'enterolobium-glaziovii':
+            'Cor marrom-castanha/ferrugínea a âmbar (com centro mais escuro), tamanho pequeno (~0,9–1,2 cm) e formato ovalado a elíptico abaulado de contorno contínuo.',
+          'schizolobium-parahyba':
+            'Cor bege-amarelada a castanho-escura, tamanho grande e formato oval-elíptico a obovado, achatado e espesso.',
+          'macrolobium-latifolium':
+            'Cor marrom-escura, tamanho grande (~2,0–3,5 cm) e formato orbicular a ovalado largo e bem achatado.',
+          'dalbergia-nigra':
+            'Cor marrom-escura a quase preta/arroxeada, tamanho pequeno e formato muito achatado e reniforme (em forma de rim).',
         };
-        const conciseDirect = conciseDirectBySpecies[profile.id];
         const directJustification =
-          conciseDirect?.visual ||
-          `Semente com contorno ${profile.seedTable.shapeContour.toLowerCase()}, coloração ${profile.seedTable.color.toLowerCase()} e porte compatível com ${profile.scientificName}.`;
-        const directDifferential =
-          conciseDirect?.differential || profile.differentialDiagnosis;
+          conciseDirectBySpecies[profile.id] ||
+          `Cor ${profile.seedTable.color.toLowerCase()}, tamanho ${profile.seedTable.proportion.toLowerCase()} e formato ${profile.seedTable.shapeContour.toLowerCase()}.`;
 
         res.json({
           requestId,
@@ -1842,7 +1811,7 @@ app.post('/api/identify', async (req, res) => {
           confidence: 'Alto',
           imageQuality: 'Adequada — correspondência direta com prancha oficial de referência.',
           morphologicalJustification: directJustification,
-          differentialComparison: directDifferential,
+          differentialComparison: '',
           pdfEvidence: evidence,
           limitations: observations,
           foundInArboretum: true,
@@ -1892,7 +1861,7 @@ app.post('/api/identify', async (req, res) => {
         if (directPersonalMatch) {
           const { species: sp, plate } = directPersonalMatch;
           const directEvidence = `Correspondência visual direta confirmada no Banco de Dados Pessoal da conta para ${sp.scientificName} (${sp.popularName}) — imagem armazenada: ${plate.caption}.`;
-          const directJustification = `Correspondência direta confirmada com a imagem armazenada no Banco de Dados Pessoal (${plate.caption}). Dados cadastrados no banco: Formato/contorno — ${sp.seedTable.shapeContour}; Coloração — ${sp.seedTable.color}; Textura/brilho — ${sp.seedTable.glossTexture}; Proporção — ${sp.seedTable.proportion}.`;
+          const directJustification = `Cor ${sp.seedTable.color.toLowerCase()}, tamanho ${sp.seedTable.proportion.toLowerCase()} e formato ${sp.seedTable.shapeContour.toLowerCase()}.`;
           res.json({
             requestId,
             userId: resolvedUserId,
@@ -1904,7 +1873,7 @@ app.post('/api/identify', async (req, res) => {
             confidence: 'Alto',
             imageQuality: 'Adequada — correspondência direta com imagem armazenada no Banco de Dados Pessoal.',
             morphologicalJustification: directJustification,
-            differentialComparison: sp.notes || `Correspondência confirmada diretamente no Banco de Dados Pessoal da conta (${sp.scientificName}).`,
+            differentialComparison: '',
             pdfEvidence: directEvidence,
             limitations: 'Dados exibidos exatamente conforme armazenados no Banco de Dados Pessoal da sua conta.',
             foundInArboretum: true,
@@ -1992,77 +1961,67 @@ app.post('/api/identify', async (req, res) => {
     );
     const extraOfficialProfilesText =
       extraOfficialProfiles.length > 0
-        ? `\nESPÉCIES OFICIAIS ADICIONAIS CADASTRADAS NO BANCO:\n${extraOfficialProfiles
+        ? `\nESPÉCIES OFICIAIS ADICIONAIS CADASTRADAS NO BANCO (APENAS COR, TAMANHO E FORMATO):\n${extraOfficialProfiles
             .map(
               (p, idx) =>
-                `${idx + 8}. **${p.scientificName}** (${p.popularName} · ${p.family}):\n   - Sementes: ${p.seeds}\n   - Contorno/proporção: ${p.seedTable.shapeContour} | ${p.seedTable.proportion}\n   - Cor/textura: ${p.seedTable.color} | ${p.seedTable.glossTexture}\n   - Diferenciação: ${p.differentialDiagnosis}`
+                `${idx + 8}. **${p.scientificName}** (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
             )
             .join('\n')}\n`
         : '';
 
     const personalProfilesText =
       personalSpecies.length > 0
-        ? `\nBANCO DE DADOS PESSOAL DA CONTA (${personalSpecies.length} espécie(s) armazenada(s) pelo usuário — use SOMENTE os dados reais abaixo sem inventar nada):\n${personalSpecies
+        ? `\nBANCO DE DADOS PESSOAL DA CONTA (${personalSpecies.length} espécie(s) — APENAS COR, TAMANHO E FORMATO):\n${personalSpecies
             .slice(0, 30)
             .map(
               (p, idx) =>
-                `P${idx + 1}. **${p.scientificName}** (${p.popularName} · ${p.family} · ${p.plates.length} imagem(ns) armazenada(s)):\n   - Sementes: ${p.seeds}\n   - Contorno/proporção: ${p.seedTable.shapeContour} | ${p.seedTable.proportion}\n   - Cor/textura: ${p.seedTable.color} | ${p.seedTable.glossTexture}${p.notes ? `\n   - Notas do banco pessoal: ${p.notes}` : ''}`
+                `P${idx + 1}. **${p.scientificName}** (${p.popularName} · ${p.plates.length} imagem(ns)) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
             )
             .join('\n')}\n`
         : '';
 
-    const systemInstruction = `Atue como um especialista botânico em identificação de sementes da Hiléia Baiana (aplicativo SementIA). Analise a imagem enviada pelo usuário comparando-a diretamente lado a lado com as imagens de referência do banco de dados das seguintes espécies: Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (além de eventuais espécies adicionais do Banco Oficial ou do Banco de Dados Pessoal da conta).
+    const systemInstruction = `Identifique a semente na imagem enviada comparando-a diretamente lado a lado com as imagens de referência do banco de dados das seguintes espécies: Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (além de eventuais espécies adicionais do Banco Oficial ou do Banco de Dados Pessoal da conta).
 
-REGRAS DE PROCESSAMENTO OBRIGATÓRIAS:
-1. Seja **objetivo e direto**, sem introduções, rodeios ou textos longos. Nunca identifique por suposição ou memória genérica — confronte sempre com as imagens de referência anexadas.
-2. Avalie **OBRIGATORIAMENTE NESTA ORDEM EXATA** antes de concluir (preenchendo \`extractedMorphology\`):
-   - **1º Formato e contorno:** (ex.: discoide, reniforme/rim com cava côncava, oval/elíptico contínuo, achatada, alada, oblongo-estreita, pequena ponta/bico basal).
-   - **2º Cor predominante, brilho e manchas:** (tonalidade exata compensando leve sombra/iluminação irregular, brilho fosco/acetinado/lustroso, centro escuro/bordas claras ou faixas).
-   - **3º Proporção e tamanho estimado:** (considerando o fundo, malha quadriculada ou escala da foto e a espessura/volume relativo).
-   - **4º Textura e hilo/cicatriz visível:** (lisa, finamente estriada, fosca/ondulada ou profundamente sulcada/coriácea; pleurograma ovalado/em U, hilo lateral em cava côncava, bico basal ou borda espessada).
-3. Compare esses 4 pontos diretamente com as fotos de referência de cada espécie e escolha apenas a correspondência mais precisa (sem inventar dados fora do banco).
-4. **FORMATO CURTO OBRIGATÓRIO NA SAÍDA:**
+REGRAS ESTRITAS DE COMPARAÇÃO (APENAS 3 QUESITOS):
+1. Utilize **EXCLUSIVAMENTE** estes 3 quesitos para fazer a comparação (preenchendo \`extractedMorphology\`):
+   - **Cor** (\`color\`)
+   - **Tamanho** (\`size\`)
+   - **Formato** (\`shape\`)
+2. **NÃO verifique, avalie nem mencione nenhuma outra característica além dessas três.** É proibido analisar ou citar textura, brilho, hilo, pleurograma, cicatriz, sulcos, estrias, bordas, alas ou qualquer outro detalhe fora de cor, tamanho e formato.
+3. Confronte diretamente cor, tamanho e formato da imagem enviada com as imagens de referência anexadas de cada espécie (compensando leve sombra/iluminação irregular na foto original; se houver cópia auxiliar de sombras, use-a apenas para enxergar melhor o formato e o tamanho, lendo a cor real na foto original).
+4. **RESPOSTA DIRETA E OBJETIVA:**
    - \`confidence\`: estritamente **"Alto"**, **"Médio"** ou **"Baixo"**.
-   - \`morphologicalJustification\` (**Análise visual**): **exatamente 1 frase curta e direta** detalhando cor, formato e tamanho observados (sem introduções nem textos longos).
-   - \`differentialComparison\` (**Diagnóstico diferencial**): **exatamente 1 frase curta e direta** explicando por que não é outra espécie parecida do banco.
+   - \`morphologicalJustification\`: **1 frase curta e direta** justificando a espécie identificada baseada **APENAS na cor, tamanho e formato** observados.
+   - \`differentialComparison\`: deixe como string vazia \`""\` quando a espécie for identificada (não acrescente texto extra nem características fora dos 3 quesitos).
 
-PROTOCOLO ANTI-ERRO E COMPENSAÇÃO DE SOMBRA/LUZ:
-- Quando houver **[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO]**, leia a cor e o brilho reais na foto original e use a auxiliar apenas para enxergar contornos, cava reniforme, pleurograma, hilo e relevo ocultos em sombra.
-- **NUNCA classifique como *Macrolobium latifolium* apenas por ser escura ou achatada:** só confirme *Macrolobium latifolium* se porte grande (~2,0–3,5 cm), casca coriácea profundamente sulcada/enrugada e borda lisa espessada (ou cotilédones amarelo-vivos) corresponderem às referências dela; se corresponder às referências de Pau-brasil (inclusive sementes escuras/ressecadas suborbiculares com pequeno bico basal), identifique obrigatoriamente como **Pau-brasil (*Paubrasilia echinata*)**.
-- **Diferencie rigorosamente *Dalbergia nigra* vs. *Enterolobium glaziovii*:** *Dalbergia nigra* é achatada e nitidamente reniforme (rim/meia-lua com cava côncava pronunciada), marrom-escura a quase preta/arroxeada, superfície fosca a levemente rugosa/ondulada e SEM pleurograma; *Enterolobium glaziovii* é ovalada a elíptica/oblonga de contorno contínuo (SEM cava profunda de rim), mais abaulada, com pequena projeção discreta na extremidade, cor marrom-castanha/ferrugínea mais clara e quente (frequentemente com centro/pleurograma mais escuro e bordas claras) e superfície mais lisa com brilho acetinado/moderado a forte.
-- **Material vegetativo / ramos:** jamais classifique foto de ramo, folha, flor ou fruto/vagem como "Insuficiente:" por ausência de semente; avalie normalmente e, se fora do banco, preencha \`fabaceaeCandidate\` e \`fabaceaeHypotheses\` para os herbários digitais (**speciesLink**, **Jabot** e **Reflora**).
-
-PERFIS VISUAIS DE REFERÊNCIA DO BANCO (HILÉIA BAIANA):
-1. **Paubrasilia echinata** (Pau-brasil): discoide/lenticular achatada, oval-arredondada a suborbicular (~1,1–1,5 cm) com pequeno bico basal; verde/bege/castanha até marrom-escura ressecada; lisa a finamente rugosa/fosca-acetinada (sem sulcos profundos); sem pleurograma.
-2. **Melanoxylon brauna** (Braúna): alongada/estreita (elíptico-oblonga a clavada), moderadamente achatada e firme; marrom-avermelhada a castanho-escura acetinada com finas estrias longitudinais; sem pleurograma; frequentemente associada a invólucro papiráceo alado bege.
-3. **Enterolobium contortisiliquum** (Tamboril): oval-elíptica grande e bojuda/túrgida (~1,4–1,7 cm; ~1,5 quadrado na malha); castanho-escura/avermelhada acetinada; **pleurograma ovalado nítido**; maior e mais larga que E. glaziovii.
-4. **Enterolobium glaziovii** (Orelha-de-macaco): pequena ovalada/elíptica de contorno contínuo (~0,9–1,2 cm; ~1 quadrado na malha), abaulada/túrgida, pequena saliência discreta na extremidade; marrom-castanha/ferrugínea quente (frequentemente centro escuro e bordas claras) até âmbar/caramelo; lisa com brilho acetinado a fortemente lustroso; **pleurograma ovalado nítido**.
-5. **Schizolobium parahyba** (Guapuruvu): grande oval-elíptica/obovada, achatada porém espessa e dura; bege-amarelada a castanho-escura lisa/fosca (sem sulcos profundos); sem pleurograma; frequentemente associada a endocarpo alado em gota.
-6. **Macrolobium latifolium** (Óleo-comumbá / Óleo-de-comerenbá): grande e laminar (~2,0–3,5 cm), orbicular/ovalada; marrom-escura opaca (cotilédones amarelo-vivos quando partida); **casca coriácea fortemente sulcada/enrugada com bordas lisas espessadas**; sem pleurograma.
-7. **Dalbergia nigra** (Jacarandá-da-bahia): pequena, muito fina/achatada e **nitidamente reniforme (rim/meia-lua com cava côncava marcada)**; marrom-escura a quase preta/arroxeada (reflexos marrom-avermelhados sob luz); superfície fosca a levemente rugosa/ondulada; hilo na cava côncava; **sem pleurograma**.
+REFERÊNCIA DAS 7 ESPÉCIES DO BANCO (APENAS COR, TAMANHO E FORMATO):
+1. **Paubrasilia echinata** (Pau-brasil) — Cor: bege/castanha a marrom-escura; Tamanho: pequeno a médio (~1,1–1,5 cm); Formato: achatado discoide a oval-arredondado.
+2. **Melanoxylon brauna** (Braúna) — Cor: marrom-avermelhada a castanho-escura; Tamanho: médio alongado; Formato: estreito elíptico-oblongo, moderadamente achatado.
+3. **Enterolobium contortisiliquum** (Tamboril) — Cor: castanho-escura a avermelhada; Tamanho: grande (~1,4–1,7 cm; ~1,5 quadrado na malha); Formato: oval-elíptico largo e bojudo.
+4. **Enterolobium glaziovii** (Orelha-de-macaco) — Cor: marrom-castanha/ferrugínea a âmbar (frequentemente com centro mais escuro); Tamanho: pequeno (~0,9–1,2 cm; ~1 quadrado na malha); Formato: ovalado a elíptico abaulado de contorno contínuo (sem cava profunda de rim).
+5. **Schizolobium parahyba** (Guapuruvu) — Cor: bege-amarelada a castanho-escura; Tamanho: grande; Formato: oval-elíptico a obovado, achatado e espesso.
+6. **Macrolobium latifolium** (Óleo-comumbá / Óleo-de-comerenbá) — Cor: marrom-escura; Tamanho: grande (~2,0–3,5 cm); Formato: orbicular a ovalado largo e bem achatado.
+7. **Dalbergia nigra** (Jacarandá-da-bahia) — Cor: marrom-escura a quase preta/arroxeada; Tamanho: pequeno; Formato: muito achatado e nitidamente reniforme (em forma de rim com cava côncava).
 ${extraOfficialProfilesText}${personalProfilesText}
 CRITÉRIO DE DECISÃO:
-- **Confirmar (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`, \`confidence: "Alto"\` ou \`"Médio"\`):** quando os 4 pontos avaliados convergirem para uma única espécie do banco (mesmo com leve sombra ou luz irregular, \`imageQuality: "Adequada: ..."\` ou \`"Parcial: ..."\`).
-- **Não catalogado (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`, \`confidence: "Baixo"\`):** somente se a imagem estiver ilegível (\`imageQuality: "Insuficiente:"\`), for claramente outra espécie fora do banco ou permanecer genuinamente ambígua. Nesse caso, preencha \`mostLikelyDatabaseMatch\` e \`candidateComparisons\` com base direta nas fotos do banco (sem inventar dados) e \`fabaceaeCandidate\` / \`fabaceaeHypotheses\` quando fora do banco.`;
+- **Confirmar (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`, \`confidence: "Alto"\` ou \`"Médio"\`):** quando cor, tamanho e formato convergirem para uma única espécie do banco em comparação direta com as fotos de referência (mesmo com leve sombra ou iluminação irregular).
+- **Não catalogado (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`, \`confidence: "Baixo"\`):** apenas se a imagem for ilegível (\`imageQuality: "Insuficiente:"\`), claramente de outra espécie fora do banco ou genuinamente ambígua em cor, tamanho e formato.`;
 
-    const promptText = `Requisição independente (ID: ${requestId}). Compare a ÚLTIMA foto enviada pelo usuário${preparedUserVisual.shadowAidBase64 ? ' (e sua cópia auxiliar de sombras logo após)' : ''} diretamente com as imagens de referência anexadas (${speciesNamesList}).
+    const promptText = `Requisição independente (ID: ${requestId}). Identifique a semente na ÚLTIMA foto enviada${preparedUserVisual.shadowAidBase64 ? ' (com cópia auxiliar de sombras logo após)' : ''} comparando-a diretamente com as imagens de referência anexadas (${speciesNamesList}).
 Condição luminosa: ${preparedUserVisual.lightingSummary} | IDs locais: ${catalogListText}
 
-Siga rigorosamente as 4 etapas nesta ordem antes de decidir:
-1. Formato e contorno (\`extractedMorphology.shapeContour\`).
-2. Cor predominante, brilho e manchas (\`extractedMorphology.colorPattern\`).
-3. Proporção e tamanho estimado considerando fundo/escala (\`extractedMorphology.proportionScale\`).
-4. Textura e hilo/cicatriz visível (\`extractedMorphology.tegumentTexture\` e \`extractedMorphology.fabaceaeStructures\`).
+Utilize EXCLUSIVAMENTE estes 3 quesitos na comparação:
+- Cor (\`extractedMorphology.color\`)
+- Tamanho (\`extractedMorphology.size\`)
+- Formato (\`extractedMorphology.shape\`)
 
-Compare esses 4 pontos com as referências de Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (e demais espécies listadas) em \`speciesCrossCheck\` e escolha apenas a correspondência mais precisa.
-Regras de saída curta (SEM introduções nem textos longos):
-- \`confidence\`: exatamente "Alto", "Médio" ou "Baixo".
-- \`morphologicalJustification\`: exatamente 1 frase curta e direta detalhando cor, formato e tamanho observados.
-- \`differentialComparison\`: exatamente 1 frase curta e direta explicando por que não é outra espécie parecida do banco.
+NÃO verifique nem mencione nenhuma outra característica além de cor, tamanho e formato.
+Compare esses 3 quesitos com as fotos de referência de Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (e demais espécies listadas) em \`speciesCrossCheck\`.
+Em \`morphologicalJustification\`, escreva 1 frase curta e direta baseada APENAS na cor, tamanho e formato observados. Deixe \`differentialComparison\` como string vazia "" quando houver identificação confirmada.
 Retorne apenas o JSON estruturado.`;
 
     const userImageParts: GeminiReferencePart[] = [
-      { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId} (USE PARA COR E BRILHO REAIS)]:` },
+      { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId} (USE PARA COR, TAMANHO E FORMATO REAIS)]:` },
       {
         inlineData: {
           mimeType: preparedUserVisual.primaryMime,
@@ -2073,7 +2032,7 @@ Retorne apenas o JSON estruturado.`;
     if (preparedUserVisual.shadowAidBase64) {
       userImageParts.push(
         {
-          text: `[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO ${requestId} — apenas para enxergar melhor contorno, pleurograma, hilo e relevo ocultos em sombra; NÃO substitui a foto original acima para cor real]:`,
+          text: `[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO ${requestId} — apenas para enxergar melhor o formato e o tamanho em áreas de sombra; NÃO substitui a foto original acima para a cor real]:`,
         },
         {
           inlineData: {
@@ -2117,67 +2076,42 @@ Retorne apenas o JSON estruturado.`;
               extractedMorphology: {
                 type: Type.OBJECT,
                 description:
-                  'Etapa (a) obrigatória ANTES de concluir qualquer espécie: extração minuciosa dos 6 conjuntos de caracteres morfológicos visíveis na imagem atual, aproveitando ao máximo os traços legíveis mesmo em fotos com leve desfoque, sombra ou ângulo imperfeito.',
+                  'Extração exclusiva dos 3 únicos quesitos permitidos: cor, tamanho e formato. Não inclua nenhuma outra característica.',
                 properties: {
-                  shapeContour: {
+                  color: {
                     type: Type.STRING,
-                    description:
-                      'Para sementes: formato/contorno (circular, orbicular, oval, elíptico, reniforme, oblongo, alado, achatado/túrgido). Para ramos/folhas: filotaxia, tipo de folha (simples, paripinada, unijugada, imparipinada, bipinada) e formato/ápice/base dos folíolos.',
+                    description: 'Cor observada na semente.',
                   },
-                  colorPattern: {
+                  size: {
                     type: Type.STRING,
-                    description:
-                      'Coloração predominante observada (compensando sombra/iluminação irregular), manchas, estrias ou padrões visíveis na semente ou na folhagem/ramo/flor/vagem.',
+                    description: 'Tamanho observado/estimado da semente.',
                   },
-                  tegumentTexture: {
+                  shape: {
                     type: Type.STRING,
-                    description:
-                      'Textura e brilho do tegumento da semente (lisa, polida, lustrosa, fosca, rugosa, sulcada, estriada) OU textura foliar/nervação/superfície do ramo e vagem.',
-                  },
-                  fabaceaeStructures: {
-                    type: Type.STRING,
-                    description:
-                      'Presença/ausência e formato de hilo, pleurograma, arilo, micrópila, bico de inserção, sulcos com borda espessada ou ala/endocarpo na semente OU pulvino, raque, glândulas/nectários, estípulas, acúleos, flores ou vagens no ramo.',
-                  },
-                  proportionScale: {
-                    type: Type.STRING,
-                    description:
-                      'Proporção comprimento × largura, volume/espessura estimada da semente ou número/tamanho de pinas e folíolos do ramo com base na referência do fundo.',
-                  },
-                  apparentState: {
-                    type: Type.STRING,
-                    description:
-                      'Estado aparente da amostra: "Fresca", "Seca / ressecada", "Exsicata / herborizada" ou "Indeterminado" com breve justificativa visual.',
+                    description: 'Formato/contorno observado da semente.',
                   },
                 },
-                required: [
-                  'shapeContour',
-                  'colorPattern',
-                  'tegumentTexture',
-                  'fabaceaeStructures',
-                  'proportionScale',
-                  'apparentState',
-                ],
+                required: ['color', 'size', 'shape'],
               },
               speciesCrossCheck: {
                 type: Type.STRING,
                 description:
-                  'Etapa (b) obrigatória ANTES de decidir: síntese objetiva da comparação direta entre a foto atual e as pranchas de referência das espécies cadastradas (especialmente os pares semelhantes em Fabaceae), explicando qual espécie converge melhor e por que as demais foram descartadas.',
+                  'Comparação direta entre a foto atual e as imagens de referência das espécies do banco baseada exclusivamente em cor, tamanho e formato.',
               },
               isMatchedSeed: {
                 type: Type.BOOLEAN,
                 description:
-                  'true quando os traços visíveis (mesmo em fotos com leve desfoque, sombra ou ângulo imperfeito) convergirem de forma segura para exatamente uma espécie cadastrada no banco oficial (confiança Alta ou Média-alta); false apenas se a imagem for realmente impossível de enxergar, pertencer a outra espécie fora do banco ou permanecer genuinamente ambígua.',
+                  'true quando cor, tamanho e formato convergirem diretamente para uma espécie cadastrada no banco; false apenas se ilegível, fora do banco ou genuinamente ambígua.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
                 description:
-                  'true se a imagem mostrar estrutura botânica visível (semente, ramo, folha, flor, fruto/vagem ou exsicata); false apenas se for objeto não vegetal ou ilegível.',
+                  'true se a imagem mostrar estrutura botânica visível; false se objeto não vegetal ou ilegível.',
               },
               verificationResult: {
                 type: Type.STRING,
                 description:
-                  'Nome científico exato de uma das espécies cadastradas no banco oficial quando isMatchedSeed for true, OU exatamente "erro de verificação" quando false.',
+                  'Nome científico exato de uma das espécies cadastradas no banco quando isMatchedSeed for true, OU exatamente "erro de verificação" quando false.',
               },
               catalogStatus: {
                 type: Type.STRING,
@@ -2186,23 +2120,22 @@ Retorne apenas o JSON estruturado.`;
               },
               analyzedPart: {
                 type: Type.STRING,
-                description:
-                  'Separação explícita da(s) parte(s) analisada(s) na imagem (ex.: Semente; Semente ressecada/escura; Ramo com folhas; Folha composta; Ramo com flores/vagens; Fruto/vagem; Exsicata / ramo de herbário; Objeto não botânico).',
+                description: 'Parte visível na imagem (ex.: Semente).',
               },
               confidence: {
                 type: Type.STRING,
                 description:
-                  'Nível de confiança estritamente em um destes 3 valores: "Alto", "Médio" ou "Baixo". Use "Alto" ou "Médio" quando os 4 critérios convergirem para uma única espécie do banco; use "Baixo" se ilegível, ambígua ou fora do banco.',
+                  'Nível de confiança estritamente em um destes 3 valores: "Alto", "Médio" ou "Baixo".',
               },
               morphologicalJustification: {
                 type: Type.STRING,
                 description:
-                  'Análise visual: exatamente 1 frase curta e direta (sem introdução) detalhando cor, formato e tamanho observados na imagem.',
+                  'Justificativa curta e direta (1 frase) baseada EXCLUSIVAMENTE na cor, tamanho e formato observados. Não cite nenhuma outra característica.',
               },
               differentialComparison: {
                 type: Type.STRING,
                 description:
-                  'Diagnóstico diferencial: exatamente 1 frase curta e direta explicando por que não é outra espécie parecida do banco.',
+                  'Deixe como string vazia "" quando houver identificação confirmada. Se não identificada, informe em 1 frase curta a divergência apenas em cor, tamanho ou formato.',
               },
               candidateComparisons: {
                 type: Type.ARRAY,
@@ -2567,14 +2500,9 @@ Retorne apenas o JSON estruturado.`;
 
     const buildExtractedMorphologySummary = (): string => {
       const segments: string[] = [];
-      if (extracted.shapeContour) segments.push(`Formato/contorno: ${extracted.shapeContour}`);
-      if (extracted.colorPattern) segments.push(`Coloração/padrões: ${extracted.colorPattern}`);
-      if (extracted.tegumentTexture)
-        segments.push(`Textura do tegumento: ${extracted.tegumentTexture}`);
-      if (extracted.fabaceaeStructures)
-        segments.push(`Estruturas de Fabaceae: ${extracted.fabaceaeStructures}`);
-      if (extracted.proportionScale)
-        segments.push(`Proporção/escala: ${extracted.proportionScale}`);
+      if (extracted.color) segments.push(`Cor: ${extracted.color}`);
+      if (extracted.size) segments.push(`Tamanho: ${extracted.size}`);
+      if (extracted.shape) segments.push(`Formato: ${extracted.shape}`);
       return segments.join(' · ');
     };
 
@@ -2586,13 +2514,10 @@ Retorne apenas o JSON estruturado.`;
       parsed.pdfEvidence ||
       '';
     const differentialComparison =
-      (typeof parsed.differentialComparison === 'string' &&
-        parsed.differentialComparison.trim()) ||
-      (matchedOfficialProfile
-        ? matchedOfficialProfile.differentialDiagnosis
-        : matchedPersonalProfile
-          ? matchedPersonalProfile.notes || `Registro armazenado no Banco de Dados Pessoal (${matchedPersonalProfile.scientificName}).`
-          : '');
+      typeof parsed.differentialComparison === 'string' &&
+      parsed.differentialComparison.trim()
+        ? parsed.differentialComparison.trim()
+        : '';
 
     // Server-side Extreme Precision anti-false-positive guardrail:
     // Confirm ONLY when isMatchedSeed=true, exact in-app database profile exists (Official or Personal),
@@ -2745,12 +2670,10 @@ Retorne apenas o JSON estruturado.`;
             text: `Execute a COMPARAÇÃO MORFOLÓGICA CRUZADA entre a FOTO DO USUÁRIO e EXCLUSIVAMENTE os dados reais recuperados dos portais autorizados (Família FABACEAE) abaixo.
 
 ESTRUTURA VISÍVEL NA FOTO DO USUÁRIO: ${analyzedPartText}
-CARACTERES EXTRAÍDOS DA FOTO DO USUÁRIO:
-- Formato/contorno: ${extracted.shapeContour || 'não informado'}
-- Coloração/padrões: ${extracted.colorPattern || 'não informado'}
-- Textura/superfície: ${extracted.tegumentTexture || 'não informado'}
-- Estruturas de Fabaceae: ${extracted.fabaceaeStructures || 'não informado'}
-- Proporção/escala: ${extracted.proportionScale || 'não informado'}
+CARACTERES EXTRAÍDOS DA FOTO DO USUÁRIO (APENAS COR, TAMANHO E FORMATO):
+- Cor: ${extracted.color || 'não informado'}
+- Tamanho: ${extracted.size || 'não informado'}
+- Formato: ${extracted.shape || 'não informado'}
 
 REGISTROS REAIS — REFLORA / FLORA E FUNGA DO BRASIL (JBRJ):
 ${refloraDossier}
@@ -3096,15 +3019,13 @@ Retorne apenas JSON válido.`,
           origin: obs.origin || NOT_VERIFIED_PORTAL,
           environment: obs.environment || NOT_VERIFIED_PORTAL,
           shapeContour:
-            obs.shapeContour || extracted.shapeContour || 'Não verificado no banco principal',
+            obs.shapeContour || extracted.shape || 'Não verificado no banco principal',
           proportion:
-            obs.proportion || extracted.proportionScale || 'Não verificado no banco principal',
+            obs.proportion || extracted.size || 'Não verificado no banco principal',
           thicknessAngle: obs.thicknessAngle || 'Não verificado no banco principal',
-          color: obs.color || extracted.colorPattern || 'Não verificado no banco principal',
-          glossTexture:
-            obs.glossTexture || extracted.tegumentTexture || 'Não verificado no banco principal',
-          associatedStructures:
-            obs.associatedStructures || extracted.fabaceaeStructures || analyzedPartText,
+          color: obs.color || extracted.color || 'Não verificado no banco principal',
+          glossTexture: obs.glossTexture || 'Não avaliado (critério restrito a cor, tamanho e formato)',
+          associatedStructures: obs.associatedStructures || analyzedPartText,
         },
         fabaceaeFallback,
         notPlantReason: finalJustificationWithMostLikely,
@@ -3154,10 +3075,7 @@ Retorne apenas JSON válido.`,
         confidence: normalizedConfidence,
         imageQuality: imageQualityText || 'Adequada para análise morfológica.',
         morphologicalJustification,
-        differentialComparison:
-          differentialComparison ||
-          matchedPersonalProfile.notes ||
-          `Correspondência confirmada com o registro armazenado no Banco de Dados Pessoal (${matchedPersonalProfile.scientificName}).`,
+        differentialComparison: '',
         pdfEvidence:
           parsed.pdfEvidence ||
           `Correspondência visual confirmada com as imagens armazenadas no Banco de Dados Pessoal da conta para ${matchedPersonalProfile.scientificName} (${matchedPersonalProfile.popularName}).`,
@@ -3202,9 +3120,9 @@ Retorne apenas JSON válido.`,
       analyzedPart: parsed.analyzedPart || 'Semente',
       apparentState: apparentStateText,
       confidence: normalizedConfidence,
-      imageQuality: imageQualityText || 'Adequada para análise morfológica.',
+      imageQuality: imageQualityText || 'Adequada para comparação de cor, tamanho e formato.',
       morphologicalJustification,
-      differentialComparison: differentialComparison || confirmedOfficial.differentialDiagnosis,
+      differentialComparison: '',
       pdfEvidence: parsed.pdfEvidence || morphologicalJustification,
       limitations: parsed.limitations || 'Nenhuma limitação relevante.',
       foundInArboretum: true,
