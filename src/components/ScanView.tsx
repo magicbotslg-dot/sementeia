@@ -466,7 +466,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
     resetExternalSearchState();
     setIsAnalyzing(true);
     setAnalysisPhase(
-      'Análise independente em andamento: extraindo formato, proporção, cor, brilho, marcas e estado seco/fresco...'
+      'Comparando cor, tamanho e formato com as imagens de referência das 4 espécies...'
     );
 
     const isStaleRequest = () =>
@@ -476,7 +476,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
     const phaseTimer1 = window.setTimeout(() => {
       if (!isStaleRequest()) {
         setAnalysisPhase(
-          'Comparando minuciosamente os traços visíveis com as espécies Fabaceae e pranchas de referência...'
+          'Conferindo correspondência entre Paubrasilia echinata, Enterolobium glaziovii, Macrolobium latifolium e Dalbergia nigra...'
         );
       }
     }, 3500);
@@ -484,21 +484,21 @@ export const ScanView: React.FC<ScanViewProps> = ({
     const phaseTimer2 = window.setTimeout(() => {
       if (!isStaleRequest()) {
         setAnalysisPhase(
-          'Realizando verificação cruzada detalhada entre espécies semelhantes para máxima precisão...'
+          'Finalizando comparação de cor, tamanho e formato com o banco de dados...'
         );
       }
-    }, 12000);
+    }, 10000);
 
     const phaseTimer3 = window.setTimeout(() => {
       if (!isStaleRequest()) {
         setAnalysisPhase(
-          'Finalizando raciocínio detalhado e conferindo consistência morfológica (aguarde sem fechar)...'
+          'Carregando ficha técnica e galeria da espécie identificada...'
         );
       }
-    }, 26000);
+    }, 20000);
 
     try {
-      const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 1280, 0.88);
+      const compressedDataUrl = await compressImageToDataUrl(rawDataUrl, 1024, 0.8);
       if (isStaleRequest()) return;
       setCapturedImage(compressedDataUrl);
 
@@ -708,6 +708,12 @@ export const ScanView: React.FC<ScanViewProps> = ({
           );
 
       const officialImages = Array.isArray(data.referenceImages) ? data.referenceImages : [];
+      const mergedDatabaseImages = Array.from(
+        new Set([
+          ...officialImages,
+          ...(matchedRecord ? matchedRecord.images : []),
+        ])
+      );
 
       const resolvedSpecies: SpeciesRecord = matchedRecord
         ? {
@@ -715,7 +721,7 @@ export const ScanView: React.FC<ScanViewProps> = ({
             origin: data.origin || matchedRecord.origin,
             environment: data.environment || matchedRecord.environment,
             seedTable: data.seedTable || matchedRecord.seedTable,
-            images: matchedRecord.images.length > 0 ? matchedRecord.images : officialImages,
+            images: mergedDatabaseImages,
             foundInArboretum: true,
             expandedToHerbaria: false,
             databaseSource:

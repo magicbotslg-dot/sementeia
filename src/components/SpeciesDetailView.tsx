@@ -435,6 +435,66 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
         );
       })()}
 
+      {/* GALERIA DE CONFIRMAÇÃO VISUAL (IMAGENS DO BANCO DE DADOS DA ESPÉCIE IDENTIFICADA) */}
+      {species.images && species.images.length > 0 && (
+        <section
+          aria-labelledby="heading-galeria-banco"
+          className="mt-4 rounded-[24px] bg-[#1A1D19] border border-[#3B6435] p-5 sm:p-6 shadow-md"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#2F3B2D]">
+            <div className="flex items-center gap-2">
+              <Images className="w-4 h-4 text-[#6BD148]" aria-hidden="true" />
+              <h2
+                id="heading-galeria-banco"
+                className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#EAE1D5] uppercase"
+              >
+                Imagens do banco de dados ({species.images.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGalleryModal(true)}
+              className="text-xs font-semibold text-[#6BD148] hover:text-[#8CE05F] underline underline-offset-2 cursor-pointer"
+            >
+              Ver todas em tela cheia
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-[#D5CBBF]">
+            Compare visualmente sua foto com os registros oficiais de{' '}
+            <span className="italic text-[#EFE6D9]">{species.scientificName}</span> cadastrados no
+            banco de dados do aplicativo.
+          </p>
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+            {species.images.slice(0, 12).map((src, idx) => (
+              <button
+                key={`${src}-${idx}`}
+                type="button"
+                onClick={() => setShowGalleryModal(true)}
+                className="group relative rounded-xl overflow-hidden border border-[#433326] hover:border-[#6BD148] bg-[#111311] aspect-square cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#6BD148]"
+                aria-label={`Ampliar imagem ${idx + 1} de ${species.popularName}`}
+              >
+                <img
+                  src={src}
+                  alt={`${species.popularName} (${species.scientificName}) — referência ${idx + 1}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                />
+              </button>
+            ))}
+          </div>
+          {species.images.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowGalleryModal(true)}
+              className="mt-3 w-full min-h-[42px] rounded-xl bg-[#255A23]/40 hover:bg-[#255A23]/65 border border-[#3B6435] text-xs font-bold text-[#EFE6D9] transition-colors cursor-pointer"
+            >
+              Ver todas as {species.images.length} imagens cadastradas no banco
+            </button>
+          )}
+        </section>
+      )}
+
       {/* CARACTERÍSTICAS DA PLANTA (PDF Page 7) */}
       <section
         aria-labelledby="heading-caracteristicas"

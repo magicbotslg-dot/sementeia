@@ -605,28 +605,49 @@ async function encodeCompactReferencePlate(
   }
 }
 
+const ALLOWED_IDENTIFY_SPECIES_ORDER = [
+  'paubrasilia-echinata',
+  'enterolobium-glaziovii',
+  'macrolobium-latifolium',
+  'dalbergia-nigra',
+] as const;
+
+const ALLOWED_IDENTIFY_SPECIES_SET = new Set<string>(ALLOWED_IDENTIFY_SPECIES_ORDER);
+
 async function buildRandomVisionReferenceParts(
-  mainBankProfiles: ReferenceSpeciesProfile[]
+  targetProfiles: ReferenceSpeciesProfile[]
 ): Promise<{ parts: GeminiReferencePart[]; sampledCounts: Record<string, number> }> {
   const parts: GeminiReferencePart[] = [];
   const sampledCounts: Record<string, number> = {};
-  const orderedProfiles = [...mainBankProfiles].sort(
-    (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
+  const orderedProfiles = [...targetProfiles].sort(
+    (a, b) =>
+      ALLOWED_IDENTIFY_SPECIES_ORDER.indexOf(
+        a.id as (typeof ALLOWED_IDENTIFY_SPECIES_ORDER)[number]
+      ) -
+      ALLOWED_IDENTIFY_SPECIES_ORDER.indexOf(
+        b.id as (typeof ALLOWED_IDENTIFY_SPECIES_ORDER)[number]
+      )
   );
 
-  for (const profile of orderedProfiles) {
-    const selectedPlates = sampleRandomReferencePlates(profile, MAX_RANDOM_PLATES_PER_SPECIES);
-    const encodedPlates: Array<{ mimeType: string; data: string }> = [];
+  // Encode the up-to-14 randomly sampled plates per species in parallel for fast response
+  const perSpeciesEncoded = await Promise.all(
+    orderedProfiles.map(async (profile) => {
+      const selectedPlates = sampleRandomReferencePlates(profile, MAX_RANDOM_PLATES_PER_SPECIES);
+      const encodedResults = await Promise.all(
+        selectedPlates.map(async (plate) => {
+          const absPlatePath = resolvePlateFilePath(plate);
+          if (!absPlatePath) return null;
+          return encodeCompactReferencePlate(absPlatePath);
+        })
+      );
+      const encodedPlates = encodedResults.filter(
+        (item): item is { mimeType: string; data: string } => item !== null
+      );
+      return { profile, encodedPlates };
+    })
+  );
 
-    for (const plate of selectedPlates) {
-      const absPlatePath = resolvePlateFilePath(plate);
-      if (!absPlatePath) continue;
-      const encoded = await encodeCompactReferencePlate(absPlatePath);
-      if (encoded) {
-        encodedPlates.push(encoded);
-      }
-    }
-
+  for (const { profile, encodedPlates } of perSpeciesEncoded) {
     sampledCounts[profile.scientificName] = encodedPlates.length;
     if (encodedPlates.length > 0) {
       parts.push({
@@ -655,12 +676,12 @@ async function prepareUserImageForVisualComparison(
     const primaryBuffer = await sharp(uploadedBuffer)
       .rotate()
       .resize({
-        width: 768,
-        height: 768,
+        width: 1024,
+        height: 1024,
         fit: 'inside',
         withoutEnlargement: true,
       })
-      .jpeg({ quality: 82, mozjpeg: true })
+      .jpeg({ quality: 80, mozjpeg: true })
       .toBuffer();
 
     return {
@@ -1677,10 +1698,11 @@ app.post('/api/identify', async (req, res) => {
       });
     };
 
-    // Load the authenticated user's OWN Personal Database (strictly isolated by verifiedAccount.accountId)
-    const personalSpecies: PersonalSpeciesRecord[] = verifiedAccount
-      ? getAccountWorkspace(__dirname, verifiedAccount.accountId).personalSpecies || []
-      : [];
+    // Strictly restrict identification EXCLUSIVELY to the 4 target species (ignore all other species)
+    const targetFourProfiles = mainBankProfiles.filter((p) =>
+      ALLOWED_IDENTIFY_SPECIES_SET.has(p.id)
+    );
+    const personalSpecies: PersonalSpeciesRecord[] = [];
 
     const ai = getGenAIClient();
     if (!ai || Date.now() < allModelsQuotaCooldownUntil) {
@@ -1688,83 +1710,29 @@ app.post('/api/identify', async (req, res) => {
       return;
     }
 
-    // Randomly draw ONLY up to 14 reference images per species on every request
-    // (never repeating the same fixed 14, and never processing/sending excess images or raw PDFs).
-    const [officialSampled, personalReferenceParts, preparedUserVisual] = await Promise.all([
-      buildRandomVisionReferenceParts(mainBankProfiles),
-      buildPersonalVisionReferenceParts(personalSpecies),
+    // Randomly draw up to 14 reference images for EACH of the 4 target species + resize user photo to max 1024px JPEG 80%
+    const [officialSampled, preparedUserVisual] = await Promise.all([
+      buildRandomVisionReferenceParts(targetFourProfiles),
       prepareUserImageForVisualComparison(uploadedBuffer, validMime, cleanBase64),
     ]);
-    const referenceParts: GeminiReferencePart[] = [
-      ...officialSampled.parts,
-      ...personalReferenceParts,
-    ];
+    const referenceParts: GeminiReferencePart[] = officialSampled.parts;
 
-    const orderedMainProfiles = [...mainBankProfiles].sort(
-      (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
-    );
-    const officialSpeciesNamesList = orderedMainProfiles
-      .map((p) => `${p.scientificName} (${p.popularName})`)
-      .join(', ');
-    const personalSpeciesNamesList = personalSpecies
-      .map((p) => `${p.scientificName} (${p.popularName})`)
-      .join(', ');
-    const speciesNamesList = personalSpeciesNamesList
-      ? `${officialSpeciesNamesList}, ${personalSpeciesNamesList}`
-      : officialSpeciesNamesList;
+    const speciesNamesList =
+      'Paubrasilia echinata (Pau-brasil), Enterolobium glaziovii (Orelha-de-macaco), Macrolobium latifolium (Óleo-de-comerenbá / Óleo-comumbá), Dalbergia nigra (Jacarandá-da-bahia)';
 
-    const BUILT_IN_PROMPT_IDS = new Set([
-      'paubrasilia-echinata',
-      'melanoxylon-brauna',
-      'enterolobium-contortisiliquum',
-      'enterolobium-glaziovii',
-      'schizolobium-parahyba',
-      'macrolobium-latifolium',
-      'dalbergia-nigra',
-    ]);
-    const extraOfficialProfiles = mainBankProfiles.filter(
-      (p) => !BUILT_IN_PROMPT_IDS.has(p.id)
-    );
-    const extraOfficialProfilesText =
-      extraOfficialProfiles.length > 0
-        ? `\n${extraOfficialProfiles
-            .map(
-              (p, idx) =>
-                `${idx + 8}. ${p.scientificName} (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
-            )
-            .join('\n')}`
-        : '';
-
-    const personalProfilesText =
-      personalSpecies.length > 0
-        ? `\n${personalSpecies
-            .slice(0, 30)
-            .map(
-              (p, idx) =>
-                `P${idx + 1}. ${p.scientificName} (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
-            )
-            .join('\n')}`
-        : '';
-
-    const systemInstruction = `Identifique a semente na imagem enviada comparando-a diretamente com as imagens de referência sorteadas (até 14 por espécie) de: Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra.
+    const systemInstruction = `Identifique a semente na imagem enviada comparando-a EXCLUSIVAMENTE com as imagens de referência sorteadas (até 14 por espécie) destas 4 espécies do banco de dados:
+1. Paubrasilia echinata (Pau-brasil) — Cor: bege/castanha a marrom-escura; Tamanho: pequeno a médio (~1,1–1,5 cm); Formato: achatado discoide a oval-arredondado.
+2. Enterolobium glaziovii (Orelha-de-macaco) — Cor: marrom-castanha/ferrugínea a âmbar (frequentemente com centro mais escuro); Tamanho: pequeno (~0,9–1,2 cm); Formato: ovalado a elíptico abaulado de contorno contínuo (sem cava profunda de rim).
+3. Macrolobium latifolium (Óleo-de-comerenbá / Óleo-comumbá) — Cor: marrom-escura; Tamanho: grande (~2,0–3,5 cm); Formato: orbicular a ovalado largo e bem achatado.
+4. Dalbergia nigra (Jacarandá-da-bahia) — Cor: marrom-escura a quase preta/arroxeada; Tamanho: pequeno; Formato: muito achatado e reniforme (em forma de rim com cava côncava).
 
 REGRAS OBRIGATÓRIAS:
-1. Utilize EXCLUSIVAMENTE estes 3 quesitos: Cor, Tamanho e Formato.
-2. NÃO verifique, analise nem mencione nenhuma outra característica além de cor, tamanho e formato. Não execute análises extras.
-3. Responda de forma direta e objetiva, informando apenas a espécie identificada (nome científico exato em \`verificationResult\`) e uma justificativa curta (1 frase) em \`morphologicalJustification\` baseada exclusivamente na cor, tamanho e formato.
+1. Compare EXCLUSIVAMENTE com essas 4 espécies. Ignore qualquer outra espécie.
+2. Utilize EXCLUSIVAMENTE estes 3 quesitos: Cor, Tamanho e Formato. Não verifique nem mencione nenhuma outra característica.
+3. Responda de forma direta e objetiva: informe o nome científico exato em \`verificationResult\` (um dos 4 nomes acima) e escreva em \`morphologicalJustification\` uma justificativa curta (1 frase) baseada APENAS na cor, tamanho e formato observados.
+4. Se cor, tamanho e formato corresponderem a uma dessas 4 espécies, retorne \`isMatchedSeed: true\` e \`confidence: "Alto"\` ou \`"Médio"\`. Retorne \`isMatchedSeed: false\` e \`verificationResult: "erro de verificação"\` apenas se a foto for ilegível ou claramente não for nenhuma das 4 sementes.`;
 
-REFERÊNCIA (APENAS COR, TAMANHO E FORMATO):
-1. Paubrasilia echinata (Pau-brasil) — Cor: bege/castanha a marrom-escura; Tamanho: pequeno a médio (~1,1–1,5 cm); Formato: achatado discoide a oval-arredondado.
-2. Melanoxylon brauna (Braúna) — Cor: marrom-avermelhada a castanho-escura; Tamanho: médio alongado; Formato: estreito elíptico-oblongo, moderadamente achatado.
-3. Enterolobium contortisiliquum (Tamboril) — Cor: castanho-escura a avermelhada; Tamanho: grande (~1,4–1,7 cm); Formato: oval-elíptico largo e bojudo.
-4. Enterolobium glaziovii (Orelha-de-macaco) — Cor: marrom-castanha/ferrugínea a âmbar (centro mais escuro); Tamanho: pequeno (~0,9–1,2 cm); Formato: ovalado a elíptico abaulado de contorno contínuo.
-5. Schizolobium parahyba (Guapuruvu) — Cor: bege-amarelada a castanho-escura; Tamanho: grande; Formato: oval-elíptico a obovado, achatado e espesso.
-6. Macrolobium latifolium (Óleo-comumbá / Óleo-de-comerenbá) — Cor: marrom-escura; Tamanho: grande (~2,0–3,5 cm); Formato: orbicular a ovalado largo e bem achatado.
-7. Dalbergia nigra (Jacarandá-da-bahia) — Cor: marrom-escura a quase preta/arroxeada; Tamanho: pequeno; Formato: muito achatado e reniforme (em forma de rim).${extraOfficialProfilesText}${personalProfilesText}
-
-Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMatchedSeed: true\`, \`verificationResult\` com o nome científico exato e \`confidence: "Alto"\` ou \`"Médio"\`. Caso contrário (ilegível ou outra espécie fora do banco), retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\` e \`confidence: "Baixo"\`.`;
-
-    const promptText = `Requisição ${requestId}. Compare a ÚLTIMA foto enviada com as imagens sorteadas acima (${speciesNamesList}) usando EXCLUSIVAMENTE Cor, Tamanho e Formato. Não verifique nenhuma outra característica. Retorne o JSON curto e direto.`;
+    const promptText = `Requisição ${requestId}. Compare a ÚLTIMA foto enviada EXCLUSIVAMENTE com as imagens sorteadas das 4 espécies acima (${speciesNamesList}), analisando apenas Cor, Tamanho e Formato. Retorne o JSON curto e direto.`;
 
     const userImageParts: GeminiReferencePart[] = [
       { text: `[FOTO DO USUÁRIO — ${requestId}]:` },
@@ -1809,7 +1777,7 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
               },
               isMatchedSeed: {
                 type: Type.BOOLEAN,
-                description: 'true se corresponder a uma das espécies do banco em cor, tamanho e formato.',
+                description: 'true se corresponder a uma das 4 espécies em cor, tamanho e formato.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
@@ -1817,7 +1785,8 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
               },
               verificationResult: {
                 type: Type.STRING,
-                description: 'Nome científico exato da espécie identificada ou "erro de verificação".',
+                description:
+                  'Exatamente um de: "Paubrasilia echinata", "Enterolobium glaziovii", "Macrolobium latifolium", "Dalbergia nigra" ou "erro de verificação".',
               },
               confidence: {
                 type: Type.STRING,
@@ -1878,12 +1847,12 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
       const aiStart = Date.now();
       const TOTAL_BUDGET_MS = 45_000;
 
-      // 1. Primary (fast & accurate single-pass): gemini-4-hydrogen with ThinkingLevel.LOW
+      // 1. Primary: gemini-4-hydrogen with ThinkingLevel.LOW (skipped automatically during 429 cooldown)
       if (Date.now() >= primaryModelCooldownUntil) {
         try {
           return await withTimeout(
             runModelCall('gemini-4-hydrogen', ThinkingLevel.LOW),
-            25_000
+            18_000
           );
         } catch (err: unknown) {
           lastError = err;
@@ -1896,16 +1865,25 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
         }
       }
 
-      // 2. Fast Fallback: gemini-3.1-flash-lite with ThinkingLevel.LOW + temperature 0.1
-      const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
-      if (remaining >= 6_000) {
+      // 2. Fast & Reliable Fallback: gemini-3.5-flash-lite with ThinkingLevel.LOW + temperature 0.1
+      const liteDelays = [0, 800];
+      for (let i = 0; i < liteDelays.length; i++) {
+        const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
+        if (remaining < 6_000) break;
+        if (liteDelays[i] > 0) {
+          await new Promise((resolve) => setTimeout(resolve, liteDelays[i]));
+        }
         try {
           return await withTimeout(
-            runModelCall('gemini-3.1-flash-lite', ThinkingLevel.LOW),
-            Math.min(18_000, Math.max(8_000, remaining - 500))
+            runModelCall('gemini-3.5-flash-lite', ThinkingLevel.LOW),
+            Math.min(22_000, Math.max(8_000, remaining - 500))
           );
         } catch (err: unknown) {
           lastError = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (isQuotaError(msg)) break;
+          if (isDemandError(msg) && i < liteDelays.length - 1) continue;
+          if (!isDemandError(msg)) throw err;
         }
       }
 
@@ -1932,8 +1910,8 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
         userId: resolvedUserId,
         retryable: true,
         error: isTimeoutFailure
-          ? 'A análise detalhada demorou mais do que o esperado devido ao alto volume simultâneo. Sua foto foi mantida — toque em "Tentar novamente".'
-          : 'Falha temporária no serviço de análise durante pico de acessos simultâneos. Sua foto foi mantida — toque em "Tentar novamente".',
+          ? 'A análise demorou mais do que o esperado. Sua foto foi mantida — toque em "Tentar novamente".'
+          : 'Falha temporária no serviço de análise. Sua foto foi mantida — toque em "Tentar novamente".',
       });
       return;
     }
@@ -1998,21 +1976,21 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
       .toLowerCase()
       .startsWith('insuficiente');
 
-    // Hydrate confirmed seed match deterministically ONLY from verified in-app databases
-    // (Official Main Bank + authenticated user's OWN Personal Database — zero invented data)
+    // Hydrate confirmed seed match deterministically EXCLUSIVELY from the 4 allowed species
     const verificationLower = String(parsed.verificationResult || '').trim().toLowerCase();
-    const matchedOfficialProfile = mainBankProfiles.find(
-      (p) =>
-        p.scientificName.toLowerCase() === verificationLower ||
-        (p.searchAliases || []).some((alias) => alias.toLowerCase() === verificationLower)
-    );
-    const matchedPersonalProfile = !matchedOfficialProfile
-      ? personalSpecies.find(
-          (p) =>
-            p.scientificName.toLowerCase() === verificationLower ||
-            p.popularName.toLowerCase() === verificationLower
-        )
-      : undefined;
+    const matchedOfficialProfile = targetFourProfiles.find((p) => {
+      const sci = p.scientificName.toLowerCase();
+      const pop = p.popularName.toLowerCase();
+      return (
+        verificationLower === sci ||
+        verificationLower === pop ||
+        verificationLower.includes(sci) ||
+        (p.searchAliases || []).some((alias) => {
+          const al = alias.toLowerCase();
+          return verificationLower === al || verificationLower.includes(al);
+        })
+      );
+    });
 
     const findInAppSpeciesByName = (
       rawName: string
@@ -2024,7 +2002,7 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
     } | null => {
       const target = rawName.trim().toLowerCase();
       if (!target) return null;
-      const off = mainBankProfiles.find(
+      const off = targetFourProfiles.find(
         (p) =>
           p.scientificName.toLowerCase() === target ||
           p.popularName.toLowerCase() === target ||
@@ -2036,19 +2014,6 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
           popularName: off.popularName,
           sourceLabel: 'Banco de Dados Oficial',
           differentialNote: off.differentialDiagnosis,
-        };
-      }
-      const pers = personalSpecies.find(
-        (p) =>
-          p.scientificName.toLowerCase() === target ||
-          p.popularName.toLowerCase() === target
-      );
-      if (pers) {
-        return {
-          scientificName: pers.scientificName,
-          popularName: pers.popularName,
-          sourceLabel: 'Banco de Dados Pessoal da Conta',
-          differentialNote: pers.notes || pers.seedTable.shapeContour,
         };
       }
       return null;
@@ -2069,16 +2034,9 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
       extractedSummary ||
       parsed.pdfEvidence ||
       '';
-    const differentialComparison =
-      typeof parsed.differentialComparison === 'string' &&
-      parsed.differentialComparison.trim()
-        ? parsed.differentialComparison.trim()
-        : '';
+    const differentialComparison = '';
 
-    // Server-side Extreme Precision anti-false-positive guardrail:
-    // Confirm ONLY when isMatchedSeed=true, exact in-app database profile exists (Official or Personal),
-    // confidence is Alta/Média-alta, and image quality is NOT Insuficiente.
-    const hasVerifiedInAppMatch = Boolean(matchedOfficialProfile || matchedPersonalProfile);
+    const hasVerifiedInAppMatch = Boolean(matchedOfficialProfile);
     const isErrorResult =
       !parsed.isMatchedSeed ||
       !hasVerifiedInAppMatch ||
@@ -2349,53 +2307,6 @@ Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMat
       typeof extracted.apparentState === 'string' && extracted.apparentState.trim()
         ? extracted.apparentState.trim()
         : undefined;
-
-    if (matchedPersonalProfile && !matchedOfficialProfile) {
-      const normalizedPersonal = {
-        requestId,
-        userId: resolvedUserId,
-        isMatchedSeed: true,
-        isPlantMaterial: true,
-        verificationResult: matchedPersonalProfile.scientificName,
-        catalogStatus: 'Catalogado',
-        analyzedPart: parsed.analyzedPart || 'Semente',
-        apparentState: apparentStateText,
-        confidence: normalizedConfidence,
-        imageQuality: imageQualityText || 'Adequada para análise morfológica.',
-        morphologicalJustification,
-        differentialComparison: '',
-        pdfEvidence:
-          parsed.pdfEvidence ||
-          `Correspondência visual confirmada com as imagens armazenadas no Banco de Dados Pessoal da conta para ${matchedPersonalProfile.scientificName} (${matchedPersonalProfile.popularName}).`,
-        limitations:
-          parsed.limitations ||
-          'Dados exibidos exatamente conforme cadastrados no Banco de Dados Pessoal da conta.',
-        foundInArboretum: true,
-        expandedToHerbaria: false,
-        matchedCatalogId: matchedPersonalProfile.id,
-        databaseSource: 'Banco de Dados Pessoal da Conta · SementIA',
-        materialType: parsed.analyzedPart || 'Semente',
-        scientificName: matchedPersonalProfile.scientificName,
-        popularName: matchedPersonalProfile.popularName,
-        family: matchedPersonalProfile.family,
-        genus: matchedPersonalProfile.genus,
-        plantType: matchedPersonalProfile.plantType,
-        origin: matchedPersonalProfile.origin,
-        environment: matchedPersonalProfile.environment,
-        reproduction: matchedPersonalProfile.reproduction,
-        height: matchedPersonalProfile.height,
-        leaves: matchedPersonalProfile.leaves,
-        flowers: matchedPersonalProfile.flowers,
-        flowering: matchedPersonalProfile.flowering,
-        fruits: matchedPersonalProfile.fruits,
-        seeds: matchedPersonalProfile.seeds,
-        seedTable: matchedPersonalProfile.seedTable,
-        summary: morphologicalJustification || parsed.pdfEvidence,
-        referenceImages: matchedPersonalProfile.plates.map((pl) => pl.url),
-      };
-      res.json(normalizedPersonal);
-      return;
-    }
 
     const confirmedOfficial = matchedOfficialProfile!;
     const normalized = {
