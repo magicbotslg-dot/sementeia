@@ -12,14 +12,12 @@ import {
   type ReferenceSpeciesProfile,
 } from './data/speciesReferenceProfiles.ts';
 import {
-  findDirectReferencePlateMatch,
   invalidatePlateMatcherCache,
 } from './data/visualPlateMatcher.ts';
 import {
   analyzeUploadedImageLocally,
   buildFabaceaeFallbackInfo,
   buildLocalObservedSeedTable,
-  fetchCompactSpecimenImageBase64,
   fetchRefloraFabaceaeTaxon,
   initJabotFabaceaeSession,
   queryJabotFabaceae,
@@ -27,7 +25,6 @@ import {
 import type {
   CandidateSpeciesComparison,
   PortalComparisonResult,
-  PortalMatchedHypothesis,
 } from './src/types/species.ts';
 import {
   addPlateToDatabaseSpecies,
@@ -476,57 +473,96 @@ type GeminiReferencePart =
   | { text: string }
   | { inlineData: { mimeType: string; data: string } };
 
-let cachedVisionPartsKey = '';
-let cachedVisionParts: GeminiReferencePart[] = [];
-let inFlightVisionPartsBuild: { key: string; promise: Promise<GeminiReferencePart[]> } | null = null;
+const MAX_RANDOM_PLATES_PER_SPECIES = 14;
+const VISION_REF_MAX_DIM = 384;
+const VISION_REF_JPEG_QUALITY = 70;
+const MAX_ENCODED_PLATE_CACHE_ENTRIES = 180;
 
-const VISION_REF_MAX_DIM = 1024;
-const VISION_REF_JPEG_QUALITY = 82;
-const VISION_REF_MIN_SHARP_DIM = 320;
+// Lazy per-file cache populated ONLY when a plate is actually drawn in a random sample
+// (never processes excess plates from the database).
+const encodedPlateCache = new Map<string, { mimeType: string; data: string }>();
+const lastSampledSignatureBySpecies = new Map<string, string>();
 
 function invalidateVerificationCaches(): void {
   invalidatePlateMatcherCache();
-  cachedVisionPartsKey = '';
-  cachedVisionParts = [];
-  inFlightVisionPartsBuild = null;
+  encodedPlateCache.clear();
+  lastSampledSignatureBySpecies.clear();
 }
 
-function selectDiagnosticVisionPlates(profile: ReferenceSpeciesProfile): ReferencePlate[] {
-  const curated = CURATED_VISION_PLATE_URLS[profile.id];
-  if (!curated) {
-    const visionCandidates = profile.plates.filter((p) => p.sendToVision);
-    return visionCandidates.length > 0 ? visionCandidates : profile.plates.slice(0, 8);
+function shuffleArrayCrypto<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
   }
-  const filtered = profile.plates.filter(
-    (p) =>
-      curated.has(p.url) ||
-      p.url.includes('/custom') ||
-      Boolean((p as ReferencePlate & { isCustom?: boolean }).isCustom)
+  return copy;
+}
+
+function sampleRandomReferencePlates(
+  profile: ReferenceSpeciesProfile,
+  limit = MAX_RANDOM_PLATES_PER_SPECIES
+): ReferencePlate[] {
+  const allPlates = Array.isArray(profile.plates) ? profile.plates : [];
+  if (allPlates.length === 0) return [];
+
+  const seedPlates = allPlates.filter(
+    (pl) => /semente/i.test(pl.part || '') || /semente/i.test(pl.caption || '')
   );
-  // Safety guarantee: never return 0 plates when a species has plates available
-  if (filtered.length > 0) {
-    return filtered;
+
+  // Build candidate pool: prioritize seed plates when available; if fewer than `limit`, fill with remaining plates
+  const drawOnce = (): ReferencePlate[] => {
+    if (seedPlates.length >= limit) {
+      return shuffleArrayCrypto(seedPlates).slice(0, limit);
+    }
+    if (allPlates.length <= limit) {
+      return shuffleArrayCrypto(allPlates);
+    }
+    const seedUrlSet = new Set(seedPlates.map((p) => p.url));
+    const otherPlates = allPlates.filter((p) => !seedUrlSet.has(p.url));
+    const needed = limit - seedPlates.length;
+    return shuffleArrayCrypto([
+      ...seedPlates,
+      ...shuffleArrayCrypto(otherPlates).slice(0, needed),
+    ]);
+  };
+
+  let sampled = drawOnce();
+  const canVarySet = seedPlates.length > limit || allPlates.length > limit;
+  if (canVarySet) {
+    const prevSig = lastSampledSignatureBySpecies.get(profile.id);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const sig = sampled
+        .map((p) => p.url)
+        .sort()
+        .join('|');
+      if (sig !== prevSig) {
+        lastSampledSignatureBySpecies.set(profile.id, sig);
+        break;
+      }
+      sampled = drawOnce();
+    }
   }
-  const visionCandidates = profile.plates.filter((p) => p.sendToVision);
-  return visionCandidates.length > 0 ? visionCandidates : profile.plates.slice(0, 6);
+  return sampled;
 }
 
-function resolveBestSharpPlatePath(plate: ReferencePlate): string | null {
-  // Prefer crisp high-resolution original (plate.filePath) over downscaled vision_*.jpg
-  const originalPublicPath = path.resolve(__dirname, plate.filePath);
-  const originalDistPath = path.resolve(__dirname, 'dist', plate.url.replace(/^\/+/, ''));
+function resolvePlateFilePath(plate: ReferencePlate): string | null {
+  // Prefer compact visionFilePath if present, falling back to original filePath
   const visionPublicPath = plate.visionFilePath
     ? path.resolve(__dirname, plate.visionFilePath)
     : null;
   const visionDistPath = plate.visionFilePath
     ? path.resolve(__dirname, 'dist', plate.visionFilePath.replace(/^public\/+/, ''))
     : null;
+  const originalPublicPath = path.resolve(__dirname, plate.filePath);
+  const originalDistPath = path.resolve(__dirname, 'dist', plate.url.replace(/^\/+/, ''));
 
   const candidates = [
-    originalPublicPath,
-    originalDistPath,
     visionPublicPath,
     visionDistPath,
+    originalPublicPath,
+    originalDistPath,
   ].filter((p): p is string => Boolean(p));
 
   for (const candidate of candidates) {
@@ -537,20 +573,15 @@ function resolveBestSharpPlatePath(plate: ReferencePlate): string | null {
   return null;
 }
 
-async function encodeSharpReferencePlate(
-  absPlatePath: string,
-  allowSmallFallback: boolean
+async function encodeCompactReferencePlate(
+  absPlatePath: string
 ): Promise<{ mimeType: string; data: string } | null> {
+  const cached = encodedPlateCache.get(absPlatePath);
+  if (cached) return cached;
+
   try {
-    const image = sharp(absPlatePath).rotate();
-    const meta = await image.metadata();
-    const width = meta.width || 0;
-    const height = meta.height || 0;
-    const maxDim = Math.max(width, height);
-    if (!allowSmallFallback && maxDim > 0 && maxDim < VISION_REF_MIN_SHARP_DIM) {
-      return null;
-    }
-    const normalizedBuffer = await image
+    const normalizedBuffer = await sharp(absPlatePath)
+      .rotate()
       .resize({
         width: VISION_REF_MAX_DIM,
         height: VISION_REF_MAX_DIM,
@@ -559,119 +590,60 @@ async function encodeSharpReferencePlate(
       })
       .jpeg({ quality: VISION_REF_JPEG_QUALITY, mozjpeg: true })
       .toBuffer();
-    return {
+    const encoded = {
       mimeType: 'image/jpeg',
       data: normalizedBuffer.toString('base64'),
     };
-  } catch {
-    try {
-      const fallbackBase64 = fs.readFileSync(absPlatePath).toString('base64');
-      const fallbackMime = absPlatePath.toLowerCase().endsWith('.png')
-        ? 'image/png'
-        : 'image/jpeg';
-      return { mimeType: fallbackMime, data: fallbackBase64 };
-    } catch {
-      return null;
+    if (encodedPlateCache.size >= MAX_ENCODED_PLATE_CACHE_ENTRIES) {
+      const oldestKey = encodedPlateCache.keys().next().value;
+      if (oldestKey) encodedPlateCache.delete(oldestKey);
     }
+    encodedPlateCache.set(absPlatePath, encoded);
+    return encoded;
+  } catch {
+    return null;
   }
 }
 
-async function getCachedVisionReferenceParts(
-  mainBankProfiles: ReferenceSpeciesProfile[],
-  pdfFiles: string[],
-  profiledPdfNames: Set<string>
-): Promise<GeminiReferencePart[]> {
-  const key =
-    mainBankProfiles
-      .map((p) => `${p.id}:${p.plates.map((pl) => pl.url).join(',')}`)
-      .join('|') +
-    '||' +
-    pdfFiles.join(',');
-  if (key === cachedVisionPartsKey && cachedVisionParts.length > 0) {
-    return cachedVisionParts;
-  }
-  if (inFlightVisionPartsBuild && inFlightVisionPartsBuild.key === key) {
-    return inFlightVisionPartsBuild.promise;
-  }
+async function buildRandomVisionReferenceParts(
+  mainBankProfiles: ReferenceSpeciesProfile[]
+): Promise<{ parts: GeminiReferencePart[]; sampledCounts: Record<string, number> }> {
+  const parts: GeminiReferencePart[] = [];
+  const sampledCounts: Record<string, number> = {};
+  const orderedProfiles = [...mainBankProfiles].sort(
+    (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
+  );
 
-  const buildPromise = (async (): Promise<GeminiReferencePart[]> => {
-    const parts: GeminiReferencePart[] = [];
-    const orderedProfiles = [...mainBankProfiles].sort(
-      (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
-    );
+  for (const profile of orderedProfiles) {
+    const selectedPlates = sampleRandomReferencePlates(profile, MAX_RANDOM_PLATES_PER_SPECIES);
+    const encodedPlates: Array<{ mimeType: string; data: string }> = [];
 
-    for (const profile of orderedProfiles) {
-      const selectedPlates = selectDiagnosticVisionPlates(profile);
-      const allowSmallFallback = selectedPlates.length <= 4;
-      const isPrioritySpecies = PRIORITY_KEY_SPECIES_ORDER.includes(profile.id);
-      const encodedPlates: Array<{ plate: ReferencePlate; inlineData: { mimeType: string; data: string } }> = [];
-
-      for (const plate of selectedPlates) {
-        const absPlatePath = resolveBestSharpPlatePath(plate);
-        if (!absPlatePath) continue;
-        const encoded = await encodeSharpReferencePlate(absPlatePath, allowSmallFallback);
-        if (encoded) {
-          encodedPlates.push({ plate, inlineData: encoded });
-        }
-      }
-
-      if (encodedPlates.length > 0) {
-        parts.push({
-          text: isPrioritySpecies
-            ? `[ESPÉCIE-CHAVE PRIORITÁRIA — BANCO OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} registro(s) visual(is) de referência]`
-            : `[DEMAIS ESPÉCIES — BANCO OFICIAL: ${profile.scientificName} (${profile.popularName}) | ${encodedPlates.length} registro(s) visual(is) de referência]`,
-        });
-
-        for (const { plate, inlineData } of encodedPlates) {
-          const shortCaption = plate.caption ? ` — ${plate.caption.slice(0, 120)}` : '';
-          parts.push({
-            text: `[REF ${isPrioritySpecies ? 'PRIORITÁRIA' : 'OFICIAL'}: ${profile.scientificName} (${profile.popularName}) | ${plate.part}${shortCaption}]`,
-          });
-          parts.push({ inlineData });
-        }
+    for (const plate of selectedPlates) {
+      const absPlatePath = resolvePlateFilePath(plate);
+      if (!absPlatePath) continue;
+      const encoded = await encodeCompactReferencePlate(absPlatePath);
+      if (encoded) {
+        encodedPlates.push(encoded);
       }
     }
 
-    // Include any additional raw PDFs not yet extracted into profiles (if size permits)
-    for (const fileName of pdfFiles) {
-      if (profiledPdfNames.has(fileName.toLowerCase())) continue;
-      const fullPath = path.join(REFERENCE_PDF_DIR, fileName);
-      if (!fs.existsSync(fullPath)) continue;
-      const stat = fs.statSync(fullPath);
-      if (stat.size <= 10 * 1024 * 1024) {
-        const pdfBase64 = fs.readFileSync(fullPath).toString('base64');
-        parts.push({
-          text: `[PDF EXCLUSIVO]: ${fileName}`,
-        });
-        parts.push({
-          inlineData: {
-            mimeType: 'application/pdf',
-            data: pdfBase64,
-          },
-        });
+    sampledCounts[profile.scientificName] = encodedPlates.length;
+    if (encodedPlates.length > 0) {
+      parts.push({
+        text: `[REFERÊNCIAS: ${profile.scientificName} (${profile.popularName}) — ${encodedPlates.length} imagem(ns) sorteada(s)]`,
+      });
+      for (const inlineData of encodedPlates) {
+        parts.push({ inlineData });
       }
     }
-
-    cachedVisionPartsKey = key;
-    cachedVisionParts = parts;
-    return parts;
-  })();
-
-  inFlightVisionPartsBuild = { key, promise: buildPromise };
-  try {
-    return await buildPromise;
-  } finally {
-    if (inFlightVisionPartsBuild?.key === key) {
-      inFlightVisionPartsBuild = null;
-    }
   }
+
+  return { parts, sampledCounts };
 }
 
 interface PreparedUserVisualInput {
   primaryMime: string;
   primaryBase64: string;
-  shadowAidBase64: string | null;
-  lightingSummary: string;
 }
 
 async function prepareUserImageForVisualComparison(
@@ -680,80 +652,25 @@ async function prepareUserImageForVisualComparison(
   fallbackBase64: string
 ): Promise<PreparedUserVisualInput> {
   try {
-    const oriented = sharp(uploadedBuffer).rotate();
-    const [stats, primaryBuffer] = await Promise.all([
-      oriented.clone().stats(),
-      oriented
-        .clone()
-        .resize({
-          width: 1400,
-          height: 1400,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality: 90, mozjpeg: true })
-        .toBuffer(),
-    ]);
-
-    const rgbChannels = stats.channels.slice(0, 3);
-    const meanBrightness =
-      rgbChannels.reduce((acc, ch) => acc + ch.mean, 0) / Math.max(1, rgbChannels.length);
-    const meanStdDev =
-      rgbChannels.reduce((acc, ch) => acc + ch.stdev, 0) / Math.max(1, rgbChannels.length);
-    const darkestPixel = Math.min(...rgbChannels.map((ch) => ch.min));
-    const brightestPixel = Math.max(...rgbChannels.map((ch) => ch.max));
-    const dynamicSpread = brightestPixel - darkestPixel;
-
-    // Detect mild shadows, underexposure, uneven lighting, or low local contrast
-    const hasShadowOrUnevenLight =
-      meanBrightness < 120 ||
-      meanStdDev < 40 ||
-      (darkestPixel < 18 && dynamicSpread > 195);
-
-    if (!hasShadowOrUnevenLight) {
-      return {
-        primaryMime: 'image/jpeg',
-        primaryBase64: primaryBuffer.toString('base64'),
-        shadowAidBase64: null,
-        lightingSummary: 'Iluminação equilibrada',
-      };
-    }
-
-    const brightnessLift = meanBrightness < 75 ? 1.24 : meanBrightness < 105 ? 1.14 : 1.06;
-    const shadowAidBuffer = await oriented
-      .clone()
+    const primaryBuffer = await sharp(uploadedBuffer)
+      .rotate()
       .resize({
-        width: 1200,
-        height: 1200,
+        width: 768,
+        height: 768,
         fit: 'inside',
         withoutEnlargement: true,
       })
-      .gamma(1.3)
-      .modulate({ brightness: brightnessLift })
-      .normalise({ lower: 2, upper: 98 })
-      .sharpen({ sigma: 0.7 })
-      .jpeg({ quality: 86, mozjpeg: true })
+      .jpeg({ quality: 82, mozjpeg: true })
       .toBuffer();
-
-    const lightingSummary =
-      meanBrightness < 85
-        ? 'Foto com sombra acentuada ou pouca luz (versão auxiliar de sombras anexada para revelar contorno e marcas)'
-        : meanStdDev < 40
-          ? 'Foto com baixo contraste/luz suave (versão auxiliar de contraste anexada para destacar relevo e marcas)'
-          : 'Foto com sombra parcial ou iluminação irregular (versão auxiliar de sombras anexada)';
 
     return {
       primaryMime: 'image/jpeg',
       primaryBase64: primaryBuffer.toString('base64'),
-      shadowAidBase64: shadowAidBuffer.toString('base64'),
-      lightingSummary,
     };
   } catch {
     return {
       primaryMime: fallbackMime,
       primaryBase64: fallbackBase64,
-      shadowAidBase64: null,
-      lightingSummary: 'Iluminação padrão',
     };
   }
 }
@@ -870,27 +787,28 @@ async function buildPersonalVisionReferenceParts(
 ): Promise<GeminiReferencePart[]> {
   if (personalSpecies.length === 0) return [];
   const parts: GeminiReferencePart[] = [];
-  let totalEncodedPlates = 0;
-  const MAX_PERSONAL_PLATES_TOTAL = 12;
-  const MAX_PLATES_PER_PERSONAL_SPECIES = 4;
 
   for (const sp of personalSpecies) {
-    if (totalEncodedPlates >= MAX_PERSONAL_PLATES_TOTAL) break;
-    const spPlates = Array.isArray(sp.plates) ? sp.plates.slice(0, MAX_PLATES_PER_PERSONAL_SPECIES) : [];
-    const encodedForSpecies: Array<{ plate: PersonalPlateRecord; data: string }> = [];
+    const spPlates = Array.isArray(sp.plates)
+      ? shuffleArrayCrypto(sp.plates).slice(0, MAX_RANDOM_PLATES_PER_SPECIES)
+      : [];
+    const encodedForSpecies: string[] = [];
 
     for (const plate of spPlates) {
-      if (totalEncodedPlates >= MAX_PERSONAL_PLATES_TOTAL) break;
       const buf = decodeDataUrlToBuffer(plate.url);
       if (!buf) continue;
       try {
         const normalized = await sharp(buf)
           .rotate()
-          .resize({ width: 896, height: 896, fit: 'inside', withoutEnlargement: true })
-          .jpeg({ quality: 80, mozjpeg: true })
+          .resize({
+            width: VISION_REF_MAX_DIM,
+            height: VISION_REF_MAX_DIM,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .jpeg({ quality: VISION_REF_JPEG_QUALITY, mozjpeg: true })
           .toBuffer();
-        encodedForSpecies.push({ plate, data: normalized.toString('base64') });
-        totalEncodedPlates += 1;
+        encodedForSpecies.push(normalized.toString('base64'));
       } catch {
         // Ignore malformed image
       }
@@ -898,13 +816,9 @@ async function buildPersonalVisionReferenceParts(
 
     if (encodedForSpecies.length > 0) {
       parts.push({
-        text: `[BANCO DE DADOS PESSOAL DA CONTA: ${sp.scientificName} (${sp.popularName}) | ${encodedForSpecies.length} imagem(ns) armazenada(s)]`,
+        text: `[REFERÊNCIAS PESSOAIS: ${sp.scientificName} (${sp.popularName}) — ${encodedForSpecies.length} imagem(ns) sorteada(s)]`,
       });
-      for (const { plate, data } of encodedForSpecies) {
-        const shortCaption = plate.caption ? ` — ${plate.caption.slice(0, 120)}` : '';
-        parts.push({
-          text: `[REF PESSOAL: ${sp.scientificName} (${sp.popularName}) | ${plate.part}${shortCaption}]`,
-        });
+      for (const data of encodedForSpecies) {
         parts.push({
           inlineData: {
             mimeType: 'image/jpeg',
@@ -1763,151 +1677,10 @@ app.post('/api/identify', async (req, res) => {
       });
     };
 
-    // Priority Step 1: Direct visual comparison against ALL official plates extracted
-    // from the active reference PDFs & custom plates added in Banco de Dados.
-    try {
-      const directMatch = await findDirectReferencePlateMatch(
-        uploadedBuffer,
-        __dirname,
-        activeProfiles
-      );
-
-      if (directMatch) {
-        const { profile, plate } = directMatch;
-        const matchedLocal = arboretumCatalog.find(
-          (item) =>
-            item.scientificName.toLowerCase() === profile.scientificName.toLowerCase()
-        );
-        const evidence = buildDirectPlateEvidence(profile, plate);
-        const observations = buildDirectPlateObservations(profile, plate);
-        const conciseDirectBySpecies: Record<string, string> = {
-          'paubrasilia-echinata':
-            'Cor bege/castanha a marrom-escura, tamanho pequeno a médio (~1,1–1,5 cm) e formato achatado discoide a oval-arredondado.',
-          'melanoxylon-brauna':
-            'Cor marrom-avermelhada a castanho-escura, tamanho médio alongado e formato estreito elíptico-oblongo, moderadamente achatado.',
-          'enterolobium-contortisiliquum':
-            'Cor castanho-escura a avermelhada, tamanho grande (~1,4–1,7 cm) e formato oval-elíptico largo e bojudo.',
-          'enterolobium-glaziovii':
-            'Cor marrom-castanha/ferrugínea a âmbar (com centro mais escuro), tamanho pequeno (~0,9–1,2 cm) e formato ovalado a elíptico abaulado de contorno contínuo.',
-          'schizolobium-parahyba':
-            'Cor bege-amarelada a castanho-escura, tamanho grande e formato oval-elíptico a obovado, achatado e espesso.',
-          'macrolobium-latifolium':
-            'Cor marrom-escura, tamanho grande (~2,0–3,5 cm) e formato orbicular a ovalado largo e bem achatado.',
-          'dalbergia-nigra':
-            'Cor marrom-escura a quase preta/arroxeada, tamanho pequeno e formato muito achatado e reniforme (em forma de rim).',
-        };
-        const directJustification =
-          conciseDirectBySpecies[profile.id] ||
-          `Cor ${profile.seedTable.color.toLowerCase()}, tamanho ${profile.seedTable.proportion.toLowerCase()} e formato ${profile.seedTable.shapeContour.toLowerCase()}.`;
-
-        res.json({
-          requestId,
-          userId: resolvedUserId,
-          isMatchedSeed: true,
-          isPlantMaterial: true,
-          verificationResult: profile.scientificName,
-          catalogStatus: 'Catalogado',
-          analyzedPart: plate.part,
-          confidence: 'Alto',
-          imageQuality: 'Adequada — correspondência direta com prancha oficial de referência.',
-          morphologicalJustification: directJustification,
-          differentialComparison: '',
-          pdfEvidence: evidence,
-          limitations: observations,
-          foundInArboretum: true,
-          expandedToHerbaria: false,
-          matchedCatalogId: matchedLocal?.id || '',
-          databaseSource: `${profile.pdfFile} · Banco SementIA / Fabaceae`,
-          materialType: plate.part,
-          scientificName: profile.scientificName,
-          popularName: profile.popularName,
-          family: profile.family,
-          genus: profile.genus,
-          plantType: profile.plantType,
-          origin: profile.origin,
-          environment: profile.environment,
-          reproduction: profile.reproduction,
-          height: profile.height,
-          leaves: profile.leaves,
-          flowers: profile.flowers,
-          flowering: profile.flowering,
-          fruits: profile.fruits,
-          seeds: profile.seeds,
-          seedTable: profile.seedTable,
-          summary: evidence,
-          referenceImages: profile.plates.map((pl) => pl.url),
-        });
-        return;
-      }
-    } catch (directErr: unknown) {
-      console.warn(
-        '[SementIA direct plate check skipped]:',
-        directErr instanceof Error ? directErr.message : String(directErr)
-      );
-    }
-
     // Load the authenticated user's OWN Personal Database (strictly isolated by verifiedAccount.accountId)
     const personalSpecies: PersonalSpeciesRecord[] = verifiedAccount
       ? getAccountWorkspace(__dirname, verifiedAccount.accountId).personalSpecies || []
       : [];
-
-    // Priority Step 1B: Direct visual match against the authenticated user's OWN Personal Database images
-    if (personalSpecies.length > 0) {
-      try {
-        const directPersonalMatch = await findDirectPersonalPlateMatch(
-          uploadedBuffer,
-          personalSpecies
-        );
-        if (directPersonalMatch) {
-          const { species: sp, plate } = directPersonalMatch;
-          const directEvidence = `Correspondência visual direta confirmada no Banco de Dados Pessoal da conta para ${sp.scientificName} (${sp.popularName}) — imagem armazenada: ${plate.caption}.`;
-          const directJustification = `Cor ${sp.seedTable.color.toLowerCase()}, tamanho ${sp.seedTable.proportion.toLowerCase()} e formato ${sp.seedTable.shapeContour.toLowerCase()}.`;
-          res.json({
-            requestId,
-            userId: resolvedUserId,
-            isMatchedSeed: true,
-            isPlantMaterial: true,
-            verificationResult: sp.scientificName,
-            catalogStatus: 'Catalogado',
-            analyzedPart: plate.part || 'Semente',
-            confidence: 'Alto',
-            imageQuality: 'Adequada — correspondência direta com imagem armazenada no Banco de Dados Pessoal.',
-            morphologicalJustification: directJustification,
-            differentialComparison: '',
-            pdfEvidence: directEvidence,
-            limitations: 'Dados exibidos exatamente conforme armazenados no Banco de Dados Pessoal da sua conta.',
-            foundInArboretum: true,
-            expandedToHerbaria: false,
-            matchedCatalogId: sp.id,
-            databaseSource: 'Banco de Dados Pessoal da Conta · SementIA',
-            materialType: plate.part || 'Semente',
-            scientificName: sp.scientificName,
-            popularName: sp.popularName,
-            family: sp.family,
-            genus: sp.genus,
-            plantType: sp.plantType,
-            origin: sp.origin,
-            environment: sp.environment,
-            reproduction: sp.reproduction,
-            height: sp.height,
-            leaves: sp.leaves,
-            flowers: sp.flowers,
-            flowering: sp.flowering,
-            fruits: sp.fruits,
-            seeds: sp.seeds,
-            seedTable: sp.seedTable,
-            summary: directEvidence,
-            referenceImages: sp.plates.map((pl) => pl.url),
-          });
-          return;
-        }
-      } catch (personalDirectErr: unknown) {
-        console.warn(
-          '[SementIA direct personal plate check skipped]:',
-          personalDirectErr instanceof Error ? personalDirectErr.message : String(personalDirectErr)
-        );
-      }
-    }
 
     const ai = getGenAIClient();
     if (!ai || Date.now() < allModelsQuotaCooldownUntil) {
@@ -1915,24 +1688,17 @@ app.post('/api/identify', async (req, res) => {
       return;
     }
 
-    // Use in-memory cached high-resolution official visual references + stateless per-user personal references + shadow-aware user photo preparation
-    const [officialReferenceParts, personalReferenceParts, preparedUserVisual] = await Promise.all([
-      getCachedVisionReferenceParts(mainBankProfiles, pdfFiles, profiledPdfNames),
+    // Randomly draw ONLY up to 14 reference images per species on every request
+    // (never repeating the same fixed 14, and never processing/sending excess images or raw PDFs).
+    const [officialSampled, personalReferenceParts, preparedUserVisual] = await Promise.all([
+      buildRandomVisionReferenceParts(mainBankProfiles),
       buildPersonalVisionReferenceParts(personalSpecies),
       prepareUserImageForVisualComparison(uploadedBuffer, validMime, cleanBase64),
     ]);
     const referenceParts: GeminiReferencePart[] = [
-      ...officialReferenceParts,
+      ...officialSampled.parts,
       ...personalReferenceParts,
     ];
-
-    const catalogListText =
-      arboretumCatalog.length > 0
-        ? arboretumCatalog
-            .slice(0, 120)
-            .map((sp) => `${sp.id}: ${sp.scientificName} (${sp.popularName})`)
-            .join(' | ')
-        : 'Nenhum item catalogado manualmente.';
 
     const orderedMainProfiles = [...mainBankProfiles].sort(
       (a, b) => getPrioritySpeciesRank(a.id) - getPrioritySpeciesRank(b.id)
@@ -1941,10 +1707,10 @@ app.post('/api/identify', async (req, res) => {
       .map((p) => `${p.scientificName} (${p.popularName})`)
       .join(', ');
     const personalSpeciesNamesList = personalSpecies
-      .map((p) => `${p.scientificName} (${p.popularName}) [Banco Pessoal]`)
+      .map((p) => `${p.scientificName} (${p.popularName})`)
       .join(', ');
     const speciesNamesList = personalSpeciesNamesList
-      ? `${officialSpeciesNamesList} | Banco Pessoal: ${personalSpeciesNamesList}`
+      ? `${officialSpeciesNamesList}, ${personalSpeciesNamesList}`
       : officialSpeciesNamesList;
 
     const BUILT_IN_PROMPT_IDS = new Set([
@@ -1961,67 +1727,47 @@ app.post('/api/identify', async (req, res) => {
     );
     const extraOfficialProfilesText =
       extraOfficialProfiles.length > 0
-        ? `\nESPÉCIES OFICIAIS ADICIONAIS CADASTRADAS NO BANCO (APENAS COR, TAMANHO E FORMATO):\n${extraOfficialProfiles
+        ? `\n${extraOfficialProfiles
             .map(
               (p, idx) =>
-                `${idx + 8}. **${p.scientificName}** (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
+                `${idx + 8}. ${p.scientificName} (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
             )
-            .join('\n')}\n`
+            .join('\n')}`
         : '';
 
     const personalProfilesText =
       personalSpecies.length > 0
-        ? `\nBANCO DE DADOS PESSOAL DA CONTA (${personalSpecies.length} espécie(s) — APENAS COR, TAMANHO E FORMATO):\n${personalSpecies
+        ? `\n${personalSpecies
             .slice(0, 30)
             .map(
               (p, idx) =>
-                `P${idx + 1}. **${p.scientificName}** (${p.popularName} · ${p.plates.length} imagem(ns)) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
+                `P${idx + 1}. ${p.scientificName} (${p.popularName}) — Cor: ${p.seedTable.color}; Tamanho: ${p.seedTable.proportion}; Formato: ${p.seedTable.shapeContour}.`
             )
-            .join('\n')}\n`
+            .join('\n')}`
         : '';
 
-    const systemInstruction = `Identifique a semente na imagem enviada comparando-a diretamente lado a lado com as imagens de referência do banco de dados das seguintes espécies: Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (além de eventuais espécies adicionais do Banco Oficial ou do Banco de Dados Pessoal da conta).
+    const systemInstruction = `Identifique a semente na imagem enviada comparando-a diretamente com as imagens de referência sorteadas (até 14 por espécie) de: Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra.
 
-REGRAS ESTRITAS DE COMPARAÇÃO (APENAS 3 QUESITOS):
-1. Utilize **EXCLUSIVAMENTE** estes 3 quesitos para fazer a comparação (preenchendo \`extractedMorphology\`):
-   - **Cor** (\`color\`)
-   - **Tamanho** (\`size\`)
-   - **Formato** (\`shape\`)
-2. **NÃO verifique, avalie nem mencione nenhuma outra característica além dessas três.** É proibido analisar ou citar textura, brilho, hilo, pleurograma, cicatriz, sulcos, estrias, bordas, alas ou qualquer outro detalhe fora de cor, tamanho e formato.
-3. Confronte diretamente cor, tamanho e formato da imagem enviada com as imagens de referência anexadas de cada espécie (compensando leve sombra/iluminação irregular na foto original; se houver cópia auxiliar de sombras, use-a apenas para enxergar melhor o formato e o tamanho, lendo a cor real na foto original).
-4. **RESPOSTA DIRETA E OBJETIVA:**
-   - \`confidence\`: estritamente **"Alto"**, **"Médio"** ou **"Baixo"**.
-   - \`morphologicalJustification\`: **1 frase curta e direta** justificando a espécie identificada baseada **APENAS na cor, tamanho e formato** observados.
-   - \`differentialComparison\`: deixe como string vazia \`""\` quando a espécie for identificada (não acrescente texto extra nem características fora dos 3 quesitos).
+REGRAS OBRIGATÓRIAS:
+1. Utilize EXCLUSIVAMENTE estes 3 quesitos: Cor, Tamanho e Formato.
+2. NÃO verifique, analise nem mencione nenhuma outra característica além de cor, tamanho e formato. Não execute análises extras.
+3. Responda de forma direta e objetiva, informando apenas a espécie identificada (nome científico exato em \`verificationResult\`) e uma justificativa curta (1 frase) em \`morphologicalJustification\` baseada exclusivamente na cor, tamanho e formato.
 
-REFERÊNCIA DAS 7 ESPÉCIES DO BANCO (APENAS COR, TAMANHO E FORMATO):
-1. **Paubrasilia echinata** (Pau-brasil) — Cor: bege/castanha a marrom-escura; Tamanho: pequeno a médio (~1,1–1,5 cm); Formato: achatado discoide a oval-arredondado.
-2. **Melanoxylon brauna** (Braúna) — Cor: marrom-avermelhada a castanho-escura; Tamanho: médio alongado; Formato: estreito elíptico-oblongo, moderadamente achatado.
-3. **Enterolobium contortisiliquum** (Tamboril) — Cor: castanho-escura a avermelhada; Tamanho: grande (~1,4–1,7 cm; ~1,5 quadrado na malha); Formato: oval-elíptico largo e bojudo.
-4. **Enterolobium glaziovii** (Orelha-de-macaco) — Cor: marrom-castanha/ferrugínea a âmbar (frequentemente com centro mais escuro); Tamanho: pequeno (~0,9–1,2 cm; ~1 quadrado na malha); Formato: ovalado a elíptico abaulado de contorno contínuo (sem cava profunda de rim).
-5. **Schizolobium parahyba** (Guapuruvu) — Cor: bege-amarelada a castanho-escura; Tamanho: grande; Formato: oval-elíptico a obovado, achatado e espesso.
-6. **Macrolobium latifolium** (Óleo-comumbá / Óleo-de-comerenbá) — Cor: marrom-escura; Tamanho: grande (~2,0–3,5 cm); Formato: orbicular a ovalado largo e bem achatado.
-7. **Dalbergia nigra** (Jacarandá-da-bahia) — Cor: marrom-escura a quase preta/arroxeada; Tamanho: pequeno; Formato: muito achatado e nitidamente reniforme (em forma de rim com cava côncava).
-${extraOfficialProfilesText}${personalProfilesText}
-CRITÉRIO DE DECISÃO:
-- **Confirmar (\`isMatchedSeed: true\`, \`catalogStatus: "Catalogado"\`, \`confidence: "Alto"\` ou \`"Médio"\`):** quando cor, tamanho e formato convergirem para uma única espécie do banco em comparação direta com as fotos de referência (mesmo com leve sombra ou iluminação irregular).
-- **Não catalogado (\`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\`, \`catalogStatus: "Não catalogado"\`, \`confidence: "Baixo"\`):** apenas se a imagem for ilegível (\`imageQuality: "Insuficiente:"\`), claramente de outra espécie fora do banco ou genuinamente ambígua em cor, tamanho e formato.`;
+REFERÊNCIA (APENAS COR, TAMANHO E FORMATO):
+1. Paubrasilia echinata (Pau-brasil) — Cor: bege/castanha a marrom-escura; Tamanho: pequeno a médio (~1,1–1,5 cm); Formato: achatado discoide a oval-arredondado.
+2. Melanoxylon brauna (Braúna) — Cor: marrom-avermelhada a castanho-escura; Tamanho: médio alongado; Formato: estreito elíptico-oblongo, moderadamente achatado.
+3. Enterolobium contortisiliquum (Tamboril) — Cor: castanho-escura a avermelhada; Tamanho: grande (~1,4–1,7 cm); Formato: oval-elíptico largo e bojudo.
+4. Enterolobium glaziovii (Orelha-de-macaco) — Cor: marrom-castanha/ferrugínea a âmbar (centro mais escuro); Tamanho: pequeno (~0,9–1,2 cm); Formato: ovalado a elíptico abaulado de contorno contínuo.
+5. Schizolobium parahyba (Guapuruvu) — Cor: bege-amarelada a castanho-escura; Tamanho: grande; Formato: oval-elíptico a obovado, achatado e espesso.
+6. Macrolobium latifolium (Óleo-comumbá / Óleo-de-comerenbá) — Cor: marrom-escura; Tamanho: grande (~2,0–3,5 cm); Formato: orbicular a ovalado largo e bem achatado.
+7. Dalbergia nigra (Jacarandá-da-bahia) — Cor: marrom-escura a quase preta/arroxeada; Tamanho: pequeno; Formato: muito achatado e reniforme (em forma de rim).${extraOfficialProfilesText}${personalProfilesText}
 
-    const promptText = `Requisição independente (ID: ${requestId}). Identifique a semente na ÚLTIMA foto enviada${preparedUserVisual.shadowAidBase64 ? ' (com cópia auxiliar de sombras logo após)' : ''} comparando-a diretamente com as imagens de referência anexadas (${speciesNamesList}).
-Condição luminosa: ${preparedUserVisual.lightingSummary} | IDs locais: ${catalogListText}
+Se cor, tamanho e formato coincidirem com uma espécie do banco, retorne \`isMatchedSeed: true\`, \`verificationResult\` com o nome científico exato e \`confidence: "Alto"\` ou \`"Médio"\`. Caso contrário (ilegível ou outra espécie fora do banco), retorne \`isMatchedSeed: false\`, \`verificationResult: "erro de verificação"\` e \`confidence: "Baixo"\`.`;
 
-Utilize EXCLUSIVAMENTE estes 3 quesitos na comparação:
-- Cor (\`extractedMorphology.color\`)
-- Tamanho (\`extractedMorphology.size\`)
-- Formato (\`extractedMorphology.shape\`)
-
-NÃO verifique nem mencione nenhuma outra característica além de cor, tamanho e formato.
-Compare esses 3 quesitos com as fotos de referência de Paubrasilia echinata, Melanoxylon brauna, Enterolobium contortisiliquum, Enterolobium glaziovii, Schizolobium parahyba, Macrolobium latifolium e Dalbergia nigra (e demais espécies listadas) em \`speciesCrossCheck\`.
-Em \`morphologicalJustification\`, escreva 1 frase curta e direta baseada APENAS na cor, tamanho e formato observados. Deixe \`differentialComparison\` como string vazia "" quando houver identificação confirmada.
-Retorne apenas o JSON estruturado.`;
+    const promptText = `Requisição ${requestId}. Compare a ÚLTIMA foto enviada com as imagens sorteadas acima (${speciesNamesList}) usando EXCLUSIVAMENTE Cor, Tamanho e Formato. Não verifique nenhuma outra característica. Retorne o JSON curto e direto.`;
 
     const userImageParts: GeminiReferencePart[] = [
-      { text: `[FOTO ATUAL DO USUÁRIO — ANÁLISE INDEPENDENTE ${requestId} (USE PARA COR, TAMANHO E FORMATO REAIS)]:` },
+      { text: `[FOTO DO USUÁRIO — ${requestId}]:` },
       {
         inlineData: {
           mimeType: preparedUserVisual.primaryMime,
@@ -2029,25 +1775,10 @@ Retorne apenas o JSON estruturado.`;
         },
       },
     ];
-    if (preparedUserVisual.shadowAidBase64) {
-      userImageParts.push(
-        {
-          text: `[AUXILIAR DE SOMBRA/LUZ DA MESMA FOTO ${requestId} — apenas para enxergar melhor o formato e o tamanho em áreas de sombra; NÃO substitui a foto original acima para a cor real]:`,
-        },
-        {
-          inlineData: {
-            mimeType: 'image/jpeg',
-            data: preparedUserVisual.shadowAidBase64,
-          },
-        }
-      );
-    }
 
     const runModelCall = async (model: string, thinkingLevelOverride?: ThinkingLevel) => {
       const isGemini4Model = model.startsWith('gemini-4');
-      const resolvedThinkingLevel =
-        thinkingLevelOverride ??
-        (isGemini4Model ? ThinkingLevel.XHIGH : ThinkingLevel.HIGH);
+      const resolvedThinkingLevel = thinkingLevelOverride ?? ThinkingLevel.LOW;
       return ai.models.generateContent({
         model,
         contents: {
@@ -2061,191 +1792,50 @@ Retorne apenas o JSON estruturado.`;
           systemInstruction,
           thinkingConfig: { thinkingLevel: resolvedThinkingLevel },
           seed: 42,
-          // Per @google/genai SDK guidelines: use temperature: 0.1 on Gemini 3 models;
-          // omit deprecated sampling parameters on Gemini 4 models (using seed + ThinkingLevel.XHIGH/HIGH).
           ...(isGemini4Model ? {} : { temperature: 0.1 }),
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              imageQuality: {
-                type: Type.STRING,
-                description:
-                  'Avaliação objetiva da foto iniciando por "Adequada:", "Parcial:" ou "Insuficiente:". Use "Parcial:" quando houver leve desfoque, sombra, luz irregular ou ângulo inclinado mas os traços visíveis ainda permitirem comparação segura; use "Insuficiente:" APENAS se a imagem estiver realmente impossível de enxergar.',
-              },
               extractedMorphology: {
                 type: Type.OBJECT,
-                description:
-                  'Extração exclusiva dos 3 únicos quesitos permitidos: cor, tamanho e formato. Não inclua nenhuma outra característica.',
+                description: 'Apenas Cor, Tamanho e Formato observados.',
                 properties: {
-                  color: {
-                    type: Type.STRING,
-                    description: 'Cor observada na semente.',
-                  },
-                  size: {
-                    type: Type.STRING,
-                    description: 'Tamanho observado/estimado da semente.',
-                  },
-                  shape: {
-                    type: Type.STRING,
-                    description: 'Formato/contorno observado da semente.',
-                  },
+                  color: { type: Type.STRING, description: 'Cor observada.' },
+                  size: { type: Type.STRING, description: 'Tamanho observado.' },
+                  shape: { type: Type.STRING, description: 'Formato observado.' },
                 },
                 required: ['color', 'size', 'shape'],
               },
-              speciesCrossCheck: {
-                type: Type.STRING,
-                description:
-                  'Comparação direta entre a foto atual e as imagens de referência das espécies do banco baseada exclusivamente em cor, tamanho e formato.',
-              },
               isMatchedSeed: {
                 type: Type.BOOLEAN,
-                description:
-                  'true quando cor, tamanho e formato convergirem diretamente para uma espécie cadastrada no banco; false apenas se ilegível, fora do banco ou genuinamente ambígua.',
+                description: 'true se corresponder a uma das espécies do banco em cor, tamanho e formato.',
               },
               isPlantMaterial: {
                 type: Type.BOOLEAN,
-                description:
-                  'true se a imagem mostrar estrutura botânica visível; false se objeto não vegetal ou ilegível.',
+                description: 'true se a foto mostrar semente/material vegetal.',
               },
               verificationResult: {
                 type: Type.STRING,
-                description:
-                  'Nome científico exato de uma das espécies cadastradas no banco quando isMatchedSeed for true, OU exatamente "erro de verificação" quando false.',
-              },
-              catalogStatus: {
-                type: Type.STRING,
-                description:
-                  'Exatamente "Catalogado" se isMatchedSeed for true, ou "Não catalogado" se false.',
-              },
-              analyzedPart: {
-                type: Type.STRING,
-                description: 'Parte visível na imagem (ex.: Semente).',
+                description: 'Nome científico exato da espécie identificada ou "erro de verificação".',
               },
               confidence: {
                 type: Type.STRING,
-                description:
-                  'Nível de confiança estritamente em um destes 3 valores: "Alto", "Médio" ou "Baixo".',
+                description: '"Alto", "Médio" ou "Baixo".',
               },
               morphologicalJustification: {
                 type: Type.STRING,
                 description:
-                  'Justificativa curta e direta (1 frase) baseada EXCLUSIVAMENTE na cor, tamanho e formato observados. Não cite nenhuma outra característica.',
-              },
-              differentialComparison: {
-                type: Type.STRING,
-                description:
-                  'Deixe como string vazia "" quando houver identificação confirmada. Se não identificada, informe em 1 frase curta a divergência apenas em cor, tamanho ou formato.',
-              },
-              candidateComparisons: {
-                type: Type.ARRAY,
-                description:
-                  'Quando isMatchedSeed for false, liste em ordem de proximidade visual as 2 ou 3 espécies candidatas mais prováveis (priorizando as espécies efetivamente armazenadas nos bancos do aplicativo) com o motivo da semelhança baseado diretamente nas imagens armazenadas e as diferenças morfológicas decisivas entre elas.',
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    scientificName: { type: Type.STRING },
-                    popularName: { type: Type.STRING },
-                    similarityReason: {
-                      type: Type.STRING,
-                      description: 'Quais traços visíveis na foto coincidem com as imagens armazenadas desta candidata.',
-                    },
-                    keyDifferences: {
-                      type: Type.STRING,
-                      description:
-                        'Diferenças morfológicas decisivas (formato, hilo, pleurograma, textura, brilho, tamanho relativo ou estado fresco/seco) para distingui-la das demais candidatas.',
-                    },
-                  },
-                  required: ['scientificName', 'similarityReason', 'keyDifferences'],
-                },
-              },
-              mostLikelyDatabaseMatch: {
-                type: Type.OBJECT,
-                description:
-                  'Em caso de semelhança próxima ou dúvida (mesmo com isMatchedSeed: false), indique a correspondência MAIS PROVÁVEL entre as espécies efetivamente armazenadas nos bancos de dados do aplicativo com base DIRETA nas imagens armazenadas (formato, cor, textura, tamanho relativo e marcas), sem inventar informações. Se nenhuma espécie armazenada no app se assemelhar, retorne scientificName vazio.',
-                properties: {
-                  scientificName: {
-                    type: Type.STRING,
-                    description:
-                      'Nome científico exato de uma espécie cadastrada no Banco Oficial ou no Banco Pessoal da conta, ou string vazia se não houver semelhança visual com nenhuma delas.',
-                  },
-                  databaseOrigin: {
-                    type: Type.STRING,
-                    description: 'Origem no app: "Banco de Dados Oficial" ou "Banco de Dados Pessoal da Conta".',
-                  },
-                  visualSimilarityBasis: {
-                    type: Type.STRING,
-                    description:
-                      'Base visual direta comparada contra as imagens armazenadas (formato, coloração, textura, tamanho relativo e marcas).',
-                  },
-                  doubtOrLimitation: {
-                    type: Type.STRING,
-                    description:
-                      'Motivo objetivo da dúvida ou semelhança próxima que impediu confirmação absoluta.',
-                  },
-                },
-                required: ['scientificName', 'visualSimilarityBasis', 'doubtOrLimitation'],
-              },
-              fabaceaeCandidate: {
-                type: Type.STRING,
-                description:
-                  'Quando isMatchedSeed for false e a imagem for semente ou ramo/folha/flor/fruto compatível com FABACEAE fora das espécies armazenadas no app, informe a melhor hipótese taxonômica (gênero, subfamília ou espécie provável em Fabaceae) para facilitar a busca no speciesLink, Jabot e Reflora; caso não seja vegetal, string vazia.',
-              },
-              fabaceaeHypotheses: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description:
-                  'Quando isMatchedSeed for false e isPlantMaterial for true, informe até 3 nomes científicos binomiais (espécies brasileiras de FABACEAE fora das armazenadas no app) morfologicamente mais compatíveis com a imagem para consulta automática ao vivo nos portais Reflora (JBRJ), Jabot e speciesLink. Se não for vegetal ou não houver hipótese plausível, retorne [].',
-              },
-              pdfEvidence: {
-                type: Type.STRING,
-                description:
-                  'Síntese técnica da comparação cruzada com os bancos de dados internos do aplicativo e imagens armazenadas (sem inventar dados ausentes do banco).',
-              },
-              limitations: {
-                type: Type.STRING,
-                description:
-                  'Limitações objetivas da foto atual (quando houver) e orientações práticas: peça nova foto mais nítida apenas se realmente ilegível/ambígua; quando semente fora do banco, sugira foto do ramo e consulta nos herbários digitais.',
-              },
-              observedSeedTable: {
-                type: Type.OBJECT,
-                description:
-                  'Tabela morfológica observada na foto enviada (preencher especialmente quando isMatchedSeed for false para manter a mesma estrutura unificada de 8 campos sem inventar dados).',
-                properties: {
-                  origin: { type: Type.STRING },
-                  environment: { type: Type.STRING },
-                  shapeContour: { type: Type.STRING },
-                  proportion: { type: Type.STRING },
-                  thicknessAngle: { type: Type.STRING },
-                  color: { type: Type.STRING },
-                  glossTexture: { type: Type.STRING },
-                  associatedStructures: { type: Type.STRING },
-                },
-              },
-              matchedCatalogId: {
-                type: Type.STRING,
-                description: 'ID da lista local se corresponder exatamente, ou string vazia.',
+                  'Justificativa curta e direta (1 frase) baseada EXCLUSIVAMENTE na cor, tamanho e formato observados.',
               },
             },
             required: [
-              'imageQuality',
               'extractedMorphology',
-              'speciesCrossCheck',
               'isMatchedSeed',
               'isPlantMaterial',
               'verificationResult',
-              'catalogStatus',
-              'analyzedPart',
               'confidence',
               'morphologicalJustification',
-              'differentialComparison',
-              'candidateComparisons',
-              'mostLikelyDatabaseMatch',
-              'fabaceaeCandidate',
-              'fabaceaeHypotheses',
-              'pdfEvidence',
-              'limitations',
-              'matchedCatalogId',
             ],
           },
         },
@@ -2286,70 +1876,36 @@ Retorne apenas o JSON estruturado.`;
     const generateWithRetry = async () => {
       let lastError: unknown;
       const aiStart = Date.now();
-      const TOTAL_BUDGET_MS = 105_000;
+      const TOTAL_BUDGET_MS = 45_000;
 
-      // 1. Primary (Maximum Precision & Unhurried Deep Reasoning):
-      // gemini-4-hydrogen with ThinkingLevel.XHIGH + seed: 42 (65s timeout),
-      // plus 1 automatic retry with ThinkingLevel.HIGH (30s) on transient demand/timeout.
+      // 1. Primary (fast & accurate single-pass): gemini-4-hydrogen with ThinkingLevel.LOW
       if (Date.now() >= primaryModelCooldownUntil) {
-        const primaryAttempts: Array<{ level: ThinkingLevel; timeoutMs: number; delayMs: number }> = [
-          { level: ThinkingLevel.XHIGH, timeoutMs: 65_000, delayMs: 0 },
-          { level: ThinkingLevel.HIGH, timeoutMs: 30_000, delayMs: 1200 },
-        ];
-        for (let i = 0; i < primaryAttempts.length; i++) {
-          const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
-          if (remaining < 10_000) break;
-          const attemptCfg = primaryAttempts[i];
-          if (attemptCfg.delayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, attemptCfg.delayMs));
-          }
-          try {
-            return await withTimeout(
-              runModelCall('gemini-4-hydrogen', attemptCfg.level),
-              Math.min(attemptCfg.timeoutMs, Math.max(12_000, remaining - 500))
-            );
-          } catch (err: unknown) {
-            lastError = err;
-            const msg = err instanceof Error ? err.message : String(err);
-            if (isQuotaError(msg)) {
-              primaryModelCooldownUntil = Date.now() + 10 * 60 * 1000;
-              break;
-            }
-            if (isDemandError(msg) && i < primaryAttempts.length - 1) {
-              continue;
-            }
-            if (!isDemandError(msg)) {
-              throw err;
-            }
-          }
-        }
-      }
-
-      // 2. Fallback (temperature 0.1 + ThinkingLevel.HIGH + seed: 42): gemini-3.1-flash-lite with backoff
-      const liteDelays = [0, 1000];
-      for (let i = 0; i < liteDelays.length; i++) {
-        const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
-        if (remaining < 8000) break;
-        if (liteDelays[i] > 0) {
-          await new Promise((resolve) => setTimeout(resolve, liteDelays[i]));
-        }
         try {
           return await withTimeout(
-            runModelCall('gemini-3.1-flash-lite', ThinkingLevel.HIGH),
-            Math.min(25_000, Math.max(10_000, remaining - 500))
+            runModelCall('gemini-4-hydrogen', ThinkingLevel.LOW),
+            25_000
           );
         } catch (err: unknown) {
           lastError = err;
           const msg = err instanceof Error ? err.message : String(err);
           if (isQuotaError(msg)) {
-            break;
-          }
-          if (isDemandError(msg) && i < liteDelays.length - 1) {
-            continue;
-          }
-          if (!isDemandError(msg)) {
+            primaryModelCooldownUntil = Date.now() + 10 * 60 * 1000;
+          } else if (!isDemandError(msg)) {
             throw err;
           }
+        }
+      }
+
+      // 2. Fast Fallback: gemini-3.1-flash-lite with ThinkingLevel.LOW + temperature 0.1
+      const remaining = TOTAL_BUDGET_MS - (Date.now() - aiStart);
+      if (remaining >= 6_000) {
+        try {
+          return await withTimeout(
+            runModelCall('gemini-3.1-flash-lite', ThinkingLevel.LOW),
+            Math.min(18_000, Math.max(8_000, remaining - 500))
+          );
+        } catch (err: unknown) {
+          lastError = err;
         }
       }
 
@@ -2600,274 +2156,6 @@ Retorne apenas o JSON estruturado.`;
       ];
 
       let portalComparison: PortalComparisonResult | undefined;
-
-      if (
-        Boolean(parsed.isPlantMaterial) &&
-        (liveRecords.length > 0 || herbariumSpecimens.length > 0) &&
-        Date.now() >= allModelsQuotaCooldownUntil
-      ) {
-        try {
-          // Pick up to 2 distinct specimen exsiccates with real HTTPS images for visual comparison
-          const specimensWithImages: typeof herbariumSpecimens = [];
-          const seenSpeciesImg = new Set<string>();
-          for (const spec of herbariumSpecimens) {
-            if (!spec.imageUrl) continue;
-            const key = spec.scientificName.toLowerCase();
-            if (seenSpeciesImg.has(key) && specimensWithImages.length >= 1) continue;
-            seenSpeciesImg.add(key);
-            specimensWithImages.push(spec);
-            if (specimensWithImages.length >= 2) break;
-          }
-
-          const downloadedSpecimens = await Promise.all(
-            specimensWithImages.map(async (spec) => ({
-              spec,
-              img: await fetchCompactSpecimenImageBase64(spec.imageUrl),
-            }))
-          );
-          const attachedExsiccates = downloadedSpecimens.filter(
-            (item): item is { spec: (typeof herbariumSpecimens)[number]; img: { data: string; mimeType: 'image/jpeg' } } =>
-              item.img !== null
-          );
-
-          const refloraDossier =
-            liveRecords.length > 0
-              ? liveRecords
-                  .map(
-                    (rec, i) =>
-                      `[Reflora #${i + 1}] ${rec.scientificName} | Nomes populares: ${rec.popularNames.join(', ') || 'não listado'} | Origem: ${rec.origin} | Ambiente/Domínios: ${rec.environment}${rec.lifeForm ? ` | Forma de vida: ${rec.lifeForm}` : ''}`
-                  )
-                  .join('\n')
-              : 'Nenhum registro individual retornado da API do Reflora nesta consulta.';
-
-          const specimenDossier =
-            herbariumSpecimens.length > 0
-              ? herbariumSpecimens
-                  .map(
-                    (sp, i) =>
-                      `[Exsicata #${i + 1}] ${sp.scientificName} | Tombo: ${sp.collectionCode} ${sp.catalogNumber} (${sp.institution}) | Fonte: ${sp.portalSource}${sp.stateProvince ? ` | UF: ${sp.stateProvince}` : ''}${sp.occurrenceRemarks ? ` | Notas morfológicas reais do herbário: ${sp.occurrenceRemarks}` : ''}`
-                  )
-                  .join('\n')
-              : 'Nenhuma exsicata digital recuperada nesta consulta.';
-
-          const comparisonParts: Array<
-            { text: string } | { inlineData: { mimeType: string; data: string } }
-          > = [
-            { text: '[FOTO DO USUÁRIO PARA COMPARAÇÃO CRUZADA COM PORTAIS AUTORIZADOS]:' },
-            { inlineData: { mimeType: validMime, data: cleanBase64 } },
-          ];
-
-          attachedExsiccates.forEach((entry, idx) => {
-            comparisonParts.push({
-              text: `[EXSICATA REAL #${idx + 1} — ${entry.spec.scientificName} · ${entry.spec.collectionCode} ${entry.spec.catalogNumber} · ${entry.spec.portalSource}]:`,
-            });
-            comparisonParts.push({
-              inlineData: { mimeType: entry.img.mimeType, data: entry.img.data },
-            });
-          });
-
-          comparisonParts.push({
-            text: `Execute a COMPARAÇÃO MORFOLÓGICA CRUZADA entre a FOTO DO USUÁRIO e EXCLUSIVAMENTE os dados reais recuperados dos portais autorizados (Família FABACEAE) abaixo.
-
-ESTRUTURA VISÍVEL NA FOTO DO USUÁRIO: ${analyzedPartText}
-CARACTERES EXTRAÍDOS DA FOTO DO USUÁRIO (APENAS COR, TAMANHO E FORMATO):
-- Cor: ${extracted.color || 'não informado'}
-- Tamanho: ${extracted.size || 'não informado'}
-- Formato: ${extracted.shape || 'não informado'}
-
-REGISTROS REAIS — REFLORA / FLORA E FUNGA DO BRASIL (JBRJ):
-${refloraDossier}
-
-EXSICATAS REAIS — JABOT (JBRJ) / REDE SPECIESLINK:
-${specimenDossier}
-
-REGRAS RIGOROSAS DE PRECISÃO (SEM FALSOS POSITIVOS):
-1. Compare ponto a ponto os caracteres visíveis da foto do usuário (formato, cor, textura, nervuras/folíolos ou estrutura reprodutiva) contra as exsicatas e notas reais listadas acima.
-2. Inclua em \`matchedHypotheses\` APENAS espécies presentes nos registros reais listados acima que realmente apresentem semelhança visual/morfológica coerente com a foto do usuário (máximo 3, ordenadas da mais compatível para a menos compatível).
-3. Se NENHUM dos registros/exsicatas consultados se parecer visualmente de forma segura com a foto, defina \`hasVisualMatch: false\` e \`matchedHypotheses: []\` e informe isso com total clareza em \`summary\`. NUNCA force correspondência nem invente espécies fora dos registros listados acima.
-4. Em cada hipótese compatível, preencha \`whyItMatches\` explicando os traços semelhantes ponto a ponto, \`differencesOrCaveats\` indicando limitações ou divergências a conferir, \`originAndDomains\` usando os dados reais do Reflora acima, \`morphologicalNotes\` com notas reais das exsicatas/Reflora e \`specimenVoucher\` com o tombo real listado acima (se houver).
-5. Em \`branchPhotoGuidance\`, oriente de forma clara quando enviar foto do ramo (com folhas, flores ou frutos) para confirmar a espécie.
-Retorne apenas JSON válido.`,
-          });
-
-          const stage2Response = await withTimeout(
-            ai.models.generateContent({
-              model: 'gemini-4-hydrogen',
-              contents: { parts: comparisonParts },
-              config: {
-                systemInstruction:
-                  'Você é um taxonomista especialista em Fabaceae do sementIA. Compare a foto enviada exclusivamente contra os dados reais e exsicatas recuperadas do Reflora (JBRJ), Jabot (JBRJ) e speciesLink. Seja extremamente rigoroso contra falsos positivos: só aponte correspondência quando houver semelhança morfológica real; caso contrário, declare honestamente que não há correspondência visual segura nos registros consultados.',
-                thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-                seed: 42,
-                responseMimeType: 'application/json',
-                responseSchema: {
-                  type: Type.OBJECT,
-                  properties: {
-                    hasVisualMatch: {
-                      type: Type.BOOLEAN,
-                      description:
-                        'true SOMENTE se ao menos uma espécie dos registros reais fornecidos apresentar semelhança visual/morfológica genuína com a foto; false caso contrário.',
-                    },
-                    summary: {
-                      type: Type.STRING,
-                      description:
-                        'Resumo objetivo em 2-3 frases da comparação cruzada entre a foto do usuário e os registros reais do Reflora, Jabot e speciesLink.',
-                    },
-                    matchedHypotheses: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          scientificName: { type: Type.STRING },
-                          popularName: { type: Type.STRING },
-                          similarityLevel: {
-                            type: Type.STRING,
-                            description: 'Ex.: Compatibilidade morfológica moderada, Semelhança parcial para conferência, Hipótese inicial em FABACEAE',
-                          },
-                          portalSource: { type: Type.STRING },
-                          whyItMatches: { type: Type.STRING },
-                          differencesOrCaveats: { type: Type.STRING },
-                          originAndDomains: { type: Type.STRING },
-                          morphologicalNotes: { type: Type.STRING },
-                          specimenVoucher: { type: Type.STRING },
-                        },
-                        required: [
-                          'scientificName',
-                          'similarityLevel',
-                          'portalSource',
-                          'whyItMatches',
-                          'originAndDomains',
-                        ],
-                      },
-                    },
-                    branchPhotoGuidance: {
-                      type: Type.STRING,
-                      description:
-                        'Orientação prática sobre enviar foto do ramo (folhas, flores ou frutos/vagens) para confirmar a espécie.',
-                    },
-                  },
-                  required: [
-                    'hasVisualMatch',
-                    'summary',
-                    'matchedHypotheses',
-                    'branchPhotoGuidance',
-                  ],
-                },
-              },
-            }),
-            22_000
-          );
-
-          const stage2Raw = (stage2Response.text ?? '').trim();
-          if (stage2Raw) {
-            const stage2Parsed = JSON.parse(
-              stage2Raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
-            );
-
-            // Deterministically hydrate referenceUrl & specimenImageUrl strictly from real fetched portal records
-            const findMatchingLiveRecord = (sciName: string) => {
-              const target = sciName.toLowerCase().trim();
-              const targetBinomial = target.split(/\s+/).slice(0, 2).join(' ');
-              return liveRecords.find((r) => {
-                const rLower = r.scientificName.toLowerCase();
-                return rLower === target || rLower.startsWith(targetBinomial);
-              });
-            };
-            const findMatchingSpecimen = (sciName: string) => {
-              const target = sciName.toLowerCase().trim();
-              const targetBinomial = target.split(/\s+/).slice(0, 2).join(' ');
-              return herbariumSpecimens.find((s) => {
-                const sLower = s.scientificName.toLowerCase();
-                return sLower === target || sLower.startsWith(targetBinomial);
-              });
-            };
-
-            const rawMatched = Array.isArray(stage2Parsed.matchedHypotheses)
-              ? stage2Parsed.matchedHypotheses
-              : [];
-
-            const hydratedHypotheses: PortalMatchedHypothesis[] = rawMatched
-              .slice(0, 3)
-              .map((item: Record<string, unknown>) => {
-                const sciName = String(item.scientificName || '').trim();
-                if (!sciName) return null;
-                const matchedRec = findMatchingLiveRecord(sciName);
-                const matchedSpec = findMatchingSpecimen(sciName);
-                // Guardrail: keep ONLY hypotheses backed by actual fetched portal records/specimens
-                if (!matchedRec && !matchedSpec) return null;
-
-                const realOriginDomains = matchedRec
-                  ? `${matchedRec.origin} · ${matchedRec.environment}${matchedRec.lifeForm ? ` · Forma de vida: ${matchedRec.lifeForm}` : ''}`
-                  : String(item.originAndDomains || 'Consultar ficha oficial no Reflora / JBRJ');
-
-                const realVoucher = matchedSpec
-                  ? `${matchedSpec.collectionCode} ${matchedSpec.catalogNumber} (${matchedSpec.institution}${matchedSpec.stateProvince ? `, ${matchedSpec.stateProvince}` : ''})`
-                  : typeof item.specimenVoucher === 'string' && item.specimenVoucher.trim()
-                    ? item.specimenVoucher.trim()
-                    : undefined;
-
-                const realPopularName =
-                  (typeof item.popularName === 'string' && item.popularName.trim()) ||
-                  (matchedRec && matchedRec.popularNames.length > 0
-                    ? matchedRec.popularNames.slice(0, 3).join(', ')
-                    : undefined);
-
-                return {
-                  scientificName: matchedRec?.scientificName || matchedSpec?.scientificName || sciName,
-                  popularName: realPopularName,
-                  similarityLevel:
-                    String(item.similarityLevel || '').trim() ||
-                    'Semelhança parcial para conferência',
-                  portalSource:
-                    matchedSpec && matchedRec
-                      ? `${matchedRec.sourceName} + ${matchedSpec.portalSource}`
-                      : matchedRec?.sourceName ||
-                        matchedSpec?.portalSource ||
-                        String(item.portalSource || 'Reflora / Jabot / speciesLink'),
-                  whyItMatches: String(item.whyItMatches || '').trim(),
-                  differencesOrCaveats:
-                    typeof item.differencesOrCaveats === 'string' &&
-                    item.differencesOrCaveats.trim()
-                      ? item.differencesOrCaveats.trim()
-                      : undefined,
-                  originAndDomains: realOriginDomains,
-                  morphologicalNotes:
-                    (typeof item.morphologicalNotes === 'string' &&
-                      item.morphologicalNotes.trim()) ||
-                    matchedSpec?.occurrenceRemarks ||
-                    undefined,
-                  specimenVoucher: realVoucher,
-                  specimenImageUrl: matchedSpec?.imageUrl,
-                  referenceUrl: matchedRec?.referenceUrl,
-                } as PortalMatchedHypothesis;
-              })
-              .filter((h: PortalMatchedHypothesis | null): h is PortalMatchedHypothesis =>
-                Boolean(h && h.whyItMatches)
-              );
-
-            const hasMatch = Boolean(stage2Parsed.hasVisualMatch) && hydratedHypotheses.length > 0;
-            portalComparison = {
-              performed: true,
-              hasVisualMatch: hasMatch,
-              comparedStructure: analyzedPartText,
-              consultedPortals,
-              summary:
-                String(stage2Parsed.summary || '').trim() ||
-                (hasMatch
-                  ? `A comparação cruzada com os registros reais de FABACEAE (Reflora, Jabot e speciesLink) identificou ${hydratedHypotheses.length} hipótese(s) visualmente compatível(is) para conferência.`
-                  : 'Foram consultados registros reais de FABACEAE nos portais autorizados, porém nenhuma exsicata ou descrição apresentou correspondência visual segura com a imagem enviada.'),
-              matchedHypotheses: hydratedHypotheses,
-              branchPhotoGuidance:
-                String(stage2Parsed.branchPhotoGuidance || '').trim() || defaultBranchGuidance,
-            };
-          }
-        } catch (stage2Err: unknown) {
-          console.warn(
-            '[SementIA Stage 2 portal comparison fallback]:',
-            stage2Err instanceof Error ? stage2Err.message : String(stage2Err)
-          );
-        }
-      }
 
       if (!portalComparison) {
         const totalFetched = liveRecords.length + herbariumSpecimens.length;

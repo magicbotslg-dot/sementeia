@@ -326,15 +326,6 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
         species.pdfEvidence ||
         species.catalogStatus ||
         species.seedTable) && (() => {
-        const rawConfidence = (species.confidence || '').trim().toLowerCase();
-        const displayConfidence =
-          rawConfidence.startsWith('alt')
-            ? 'Alto'
-            : rawConfidence.startsWith('méd') || rawConfidence.startsWith('med')
-              ? 'Médio'
-              : rawConfidence
-                ? 'Baixo'
-                : 'Alto';
         const scientificDisplay = species.verificationResult || species.scientificName;
         const visualAnalysis = species.morphologicalJustification || species.pdfEvidence;
 
@@ -350,12 +341,9 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
                   id="heading-verificacao-pdf"
                   className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#EFE6D9] uppercase"
                 >
-                  Laudo morfológico
+                  Identificação da semente
                 </h2>
               </div>
-              <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#111311] bg-[#6BD148] px-2.5 py-0.5 rounded-md">
-                Nível de confiança: {displayConfidence}
-              </span>
             </div>
 
             <dl className="mt-3.5 space-y-2.5 text-xs sm:text-sm leading-relaxed">
@@ -367,10 +355,6 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
                   {species.popularName ? ')' : ''}
                 </dd>
               </div>
-              <div>
-                <dt className="inline font-bold text-[#EFE6D9]">Nível de confiança: </dt>
-                <dd className="inline text-[#F7F6F2] font-semibold">{displayConfidence}</dd>
-              </div>
               {visualAnalysis && (
                 <div className="rounded-2xl bg-[#151A16] border border-[#3B6435] p-3.5 sm:p-4">
                   <dt className="font-display text-xs font-extrabold tracking-[0.07em] text-[#8CE05F] uppercase mb-1">
@@ -378,16 +362,6 @@ export const SpeciesDetailView: React.FC<SpeciesDetailViewProps> = ({
                   </dt>
                   <dd className="text-xs sm:text-sm text-[#F4F3EE]/92 leading-relaxed">
                     {visualAnalysis}
-                  </dd>
-                </div>
-              )}
-              {species.differentialComparison && (
-                <div className="rounded-2xl bg-[#191E18] border border-[#5E4533] p-3.5 sm:p-4">
-                  <dt className="font-display text-xs font-extrabold tracking-[0.07em] text-[#F6D086] uppercase mb-1">
-                    Diagnóstico diferencial
-                  </dt>
-                  <dd className="text-xs sm:text-sm text-[#EFE6D9]/90 leading-relaxed">
-                    {species.differentialComparison}
                   </dd>
                 </div>
               )}
